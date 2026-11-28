@@ -252,6 +252,20 @@ export async function queueBrief(id) {
   return { queue: q, library, types: Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.label])), governmentDomains: FILE_SOURCES.governmentDomains };
 }
 
+// Every story searchable by its place, agency and kind of crime (Andrew, 28 Nov 2026: "the province, the type of
+// crime … the police service, agency, province, city"): what the writer left out is filled from the story itself.
+const PROVINCES = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
+const CRIME = { tobacco: "contraband tobacco", nicotine: "nicotine pouches", guns: "guns", gangs: "gangs", organized: "organized crime", drugs: "drugs", homeinvasion: "home invasions", extortion: "extortion", autotheft: "auto theft", laundering: "money laundering", trafficking: "human trafficking", youth: "youth violence", sextortion: "sextortion", goodnews: "good news" };
+export function fillKeywords(s) {
+  const k = s.keywords;
+  const add = (group, v) => { const t = String(v ?? "").trim(); if (t && !k[group].some((x) => x.toLowerCase() === t.toLowerCase())) k[group].push(t); };
+  add("where", s.city); add("where", PROVINCES[s.province]); add("where", s.country || "Canada");
+  add("crime", CRIME[s.type]);
+  if (s.type === "goodnews") add("outcome", "good news");
+  if (s.source?.official && s.source.name) add("agency", s.source.name.replace(/\s*\((?:news release|official release)\)\s*$/i, "").replace(/\s+news release$/i, ""));
+  return s;
+}
+
 // What must be there before a story is kept: a brief needs its headline and summary; a post its captions and image too.
 export function requiredOf(s) {
   const base = { headline: s.headline, summary: s.summary };
@@ -298,6 +312,7 @@ export async function submitStory(queueId, body) {
     caseKey: { project: clean(body.caseKey?.project, 120), agency: clean(body.caseKey?.agency, 160), details: list(body.caseKey?.details, 8, 80) },
     thread: [], buffer: { status: "none" },
   };
+  fillKeywords(s);
   const names = list(body.namesInSources, 60, 120);
   const { texts, labels } = textsOf(s);
   const why = [...refusals({ texts, labels, names, facts: s.facts, sourceUrl: s.source.url, required: requiredOf(s) }, { governmentDomains: FILE_SOURCES.governmentDomains, officialDomains: [] })];
