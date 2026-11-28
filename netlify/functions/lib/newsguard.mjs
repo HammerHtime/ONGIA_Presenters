@@ -153,7 +153,9 @@ export function refusals(draft, { governmentDomains = [], officialDomains = [] }
  * kept with most of its facts unconfirmed). Every caption and the image's words present, no placeholder anywhere, a real
  * source address, and at least two confirmed facts with most of them confirmed.
  */
-const PLACEHOLDER = /do not publish|on hold|\bhold\b|not verified|could not be (read|verified|confirmed)|link needed|\[[^\]\n]{2,40}\]|\btbd\b|\bxx+\b|lorem ipsum/i;
+// Only what a writer leaves when it could not finish, never ordinary words ("hold accountable", "[sic]"): a note to the
+// editor, a hold, or a bracketed blank to fill in.
+const PLACEHOLDER = /do not publish|draft on hold|\bon hold\b|^\s*hold\s*:|source (was )?not (yet )?(verified|read)|link needed|\[(source|link|insert|add|tbc|tbd|city|date|agency|name|url|headline|placeholder)[^\]\n]{0,30}\]|\btbd\b|lorem ipsum/im;
 export function incomplete(draft) {
   const why = [];
   const need = draft.required ?? {};
