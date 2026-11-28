@@ -5,7 +5,10 @@
  *                beside the list on a computer and full screen with Back on a phone, Copy for each caption
  *  Trends        monthly counts of the stories written up (crime type, province, agency, drugs and firearms), the
  *                Rising flag, crime by province and each province's own trend
- *  Control room  on/off, Run a sample, stories a night, the subjects, the sources, and each night's log
+ *  Control room  on/off, stories and posts a night, the subjects, the sources, and each night's log
+ *
+ * Each night up to 10 stories go into the library (briefs) and the top 2 become posts (Andrew, 28 Nov 2026); the
+ * writing runs on his Claude plan, so the desk itself has no Run button: a sample night is asked for in chat.
  *
  * Laid out "nice and tight" (Andrew, 5 Nov 2026): one line per row, short labels, filters on one row, settings folded.
  */
@@ -42,6 +45,7 @@ const CSS = `
 .nrrow:last-child{border-bottom:0}
 .nrrow.open{background:var(--gold-pale);box-shadow:inset 3px 0 0 var(--gold)}
 .nrrow img{flex:0 0 40px;width:40px;height:50px;border-radius:4px;object-fit:cover;background:var(--sunk);border:1px solid var(--border)}
+.nrnoimg{flex:0 0 40px;height:50px;border-radius:4px;background:var(--sunk);border:1px dashed var(--border)}
 .nrrb{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .nrmeta{display:flex;gap:8px;align-items:baseline;font-size:12px;min-width:0}
 .nrmeta .d{color:var(--muted);white-space:nowrap}.nrmeta .t{font-weight:700;white-space:nowrap}
@@ -98,7 +102,7 @@ const CSS = `
   .nr.reading .nrlist,.nr.reading .nrsum{display:none}
   .nr.reading .nrpane{display:flex}
   .nrback{display:inline-flex}
-  .nrrow img,.nrsm,.nrkeys{display:none}
+  .nrrow img,.nrnoimg,.nrsm,.nrkeys{display:none}
   .nrrow{min-height:44px}
   .nrhl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
   .nrsplit{flex-direction:column;align-items:center}.nrcaps{width:100%}
@@ -135,29 +139,17 @@ export async function newsroomScreen(ctx) {
   try { [home, { stories }] = await Promise.all([api("/newsroom"), api("/newsroom?index=1")]); }
   catch (e) { ROOT.innerHTML = `<div class="card"><div class="card-body"><div class="bad">${esc(e.message)}</div></div></div>`; return; }
 
-  const last = home.nights.find((n) => n.finishedAt);
+  const last = home.nights.filter((n) => n.finishedAt).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0];
   ROOT.innerHTML = `<div class="nr" id="nr">
     <div class="nrhead"><h1>Newsroom</h1>
       <div class="nrseg" role="tablist">${[["stories", "Stories"], ["trends", "Trends"], ["control", "Control room"]].map(([k, l]) => `<button type="button" role="tab" data-nrtab="${k}" aria-selected="${S.tab === k}">${l}</button>`).join("")}</div>
-      <button type="button" class="mini" id="nr-run">${home.running ? "Running…" : "Run a sample"}</button></div>
-    <details class="nrsum" id="nr-sum"><summary>${home.settings.on ? `<span class="on">On</span> · runs 2 a.m. Toronto` : `<span class="off">Off</span> · samples only`}${last ? ` · last ${last.mode === "sample" ? "sample" : "night"} ${esc(day(last.night))}: ${last.picked} written${last.refused ? `, ${last.refused} refused` : ""}` : " · no nights yet"} · <u>Change</u></summary></details>
+</div>
+    <details class="nrsum" id="nr-sum"><summary>${home.settings.on ? `<span class="on">On</span> · runs 2 a.m. Toronto` : `<span class="off">Off</span> · samples only`} · written on your Claude plan${last ? ` · last ${last.mode === "sample" ? "sample" : "night"} ${esc(day(last.night))}: ${last.picked} ${last.picked === 1 ? "story" : "stories"}, ${last.posts} ${last.posts === 1 ? "post" : "posts"}` : " · no nights yet"} · <u>Change</u></summary></details>
     <div id="nr-body"></div></div>`;
   const NR = document.getElementById("nr");
   NR.querySelectorAll("[data-nrtab]").forEach((b) => (b.onclick = () => { S.tab = b.dataset.nrtab; S.open = null; newsroomScreen(ctx); }));
   document.getElementById("nr-sum").ontoggle = (e) => { if (e.target.open) { S.tab = "control"; newsroomScreen(ctx); } };
-  const runBtn = document.getElementById("nr-run");
-  runBtn.disabled = !!home.running;
-  runBtn.onclick = async () => {
-    runBtn.disabled = true; runBtn.textContent = "Starting…";
-    try { await api("/newsroom?run=1", { method: "POST", body: JSON.stringify({ mode: "sample" }) }); toast("A sample night is running. It takes about ten minutes; nothing is sent anywhere."); poll(); }
-    catch (e) { toast(e.message); runBtn.disabled = false; runBtn.textContent = "Run a sample"; }
-  };
-  const poll = () => setTimeout(async () => {
-    if (!document.getElementById("nr")) return;
-    const h = await api("/newsroom").catch(() => null);
-    if (h?.running) { runBtn.textContent = "Running…"; poll(); } else newsroomScreen(ctx);
-  }, 15000);
-  if (home.running) poll();
+
 
   const body = document.getElementById("nr-body");
   if (S.tab === "control") return control(body, home);
@@ -166,7 +158,7 @@ export async function newsroomScreen(ctx) {
 
   // ── Stories ──────────────────────────────────────────────────────────────────────────────────────────────────
   function library(host, all) {
-    if (!all.length) { host.innerHTML = `<div class="nrcard"><div class="nrempty">No stories yet. <b>Run a sample</b> writes up a night's stories here, sending nothing anywhere.</div></div>`; return; }
+    if (!all.length) { host.innerHTML = `<div class="nrcard"><div class="nrempty">No stories yet. Each night up to 10 stories come in here, the top 2 as posts.</div></div>`; return; }
     const types = [...new Set(all.map((s) => s.type))];
     const agencies = [...new Set(all.flatMap((s) => s.keywords?.agency ?? []))].sort();
     host.innerHTML = `<div class="nrcols">
@@ -192,9 +184,9 @@ export async function newsroomScreen(ctx) {
       $("nr-n").textContent = `${list.length} ${list.length === 1 ? "story" : "stories"}`;
       draw();
     };
-    const row = (s) => { const [tl, tc] = typeOf(s.type); const [pl, pc] = s.mode === "sample" ? ["Sample", "var(--wait)"] : POSTED[s.posted] ?? POSTED.none;
+    const row = (s) => { const [tl, tc] = typeOf(s.type); const [pl, pc] = s.kind === "brief" ? ["Brief", "var(--muted)"] : s.mode === "sample" ? ["Post · sample", "var(--wait)"] : POSTED[s.posted] ?? POSTED.none;
       return `<button type="button" class="nrrow${S.open === s.id ? " open" : ""}" data-nrid="${esc(s.id)}">
-        ${s.image ? `<img loading="lazy" alt="" src="/api/newsimg?id=${encodeURIComponent(s.id)}">` : `<img alt="">`}
+        ${s.image ? `<img loading="lazy" alt="" src="/api/newsimg?id=${encodeURIComponent(s.id)}">` : `<span class="nrnoimg" aria-hidden="true"></span>`}
         <span class="nrrb"><span class="nrmeta"><span class="d">${esc(day(s.night))}</span><span class="t" style="color:${tc}">${esc(tl)}</span><span class="c">${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span class="p" style="color:${pc}">${pl}</span></span>
         <span class="nrhl nrclip">${esc(s.headline)}</span><span class="nrsm nrclip">${esc(s.summary)}</span>
         <span class="nrkeys">${[...(s.keywords?.agency ?? []).slice(0, 1), ...(s.keywords?.crime ?? []).slice(0, 2), ...(s.keywords?.specifics ?? []).slice(0, 2)].map((k) => `<span class="nrkey" data-nrkey="${esc(k)}">${esc(k)}</span>`).join("")}${s.thread ? `<span class="nrthr">${s.thread + 1} updates · latest: ${esc(s.threadLatest || "update")}</span>` : ""}</span></span></button>`; };
@@ -231,11 +223,11 @@ export async function newsroomScreen(ctx) {
       const fv = { confirmed: "Confirmed", corrected: "Corrected", removed: "Removed" };
       const caps = { linkedin: "LinkedIn", instagram: "Instagram", x: "X" };
       pane.innerHTML = `<button type="button" class="mini nrback" id="nr-back">‹ Back</button>
-        <div><div class="nrpm"><span style="color:${tc};font-weight:700">${esc(tl)}</span><span>${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span style="color:var(--muted)">${esc(day(s.night))}</span>${s.mode === "sample" ? `<span class="nrsample">Sample</span>` : ""}${s.bigPicture ? `<span style="color:var(--navy);font-weight:700">Bigger picture</span>` : ""}<span style="margin-left:auto;color:${pc};font-weight:600">${s.mode === "sample" ? "Not sent (sample)" : pl}</span></div>
+        <div><div class="nrpm"><span style="color:${tc};font-weight:700">${esc(tl)}</span><span>${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span style="color:var(--muted)">${esc(day(s.night))}</span>${s.mode === "sample" ? `<span class="nrsample">Sample</span>` : ""}${s.bigPicture ? `<span style="color:var(--navy);font-weight:700">Bigger picture</span>` : ""}<span style="margin-left:auto;color:${pc};font-weight:600">${s.kind === "brief" ? "Brief: library only" : s.mode === "sample" ? "Post · not sent (sample)" : pl}</span></div>
           <h2>${esc(s.headline)}</h2><a href="${esc(s.source.url)}" target="_blank" rel="noopener" style="font-size:12.5px">Source: ${esc(s.source.name)}${s.source.official ? " (official release)" : ""}</a></div>
-        <div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
+        ${s.kind === "brief" ? `<div class="nrcap">${esc(s.summary)}${s.commentary ? `\n\n${esc(s.commentary)}` : ""}</div>` : `<div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
           <div class="nrcaps"><div class="nrtabs" role="tablist">${Object.entries(caps).map(([k, l]) => `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}">${l}</button>`).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
-          <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>
+          <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>`}
         ${s.andrewComment ? `<div><div class="nrtabs"><span class="nrlab">Your comment for LinkedIn</span><button type="button" class="mini copy" id="nr-copyc">Copy</button></div><div class="nrcap">${esc(s.andrewComment)}</div></div>` : ""}
         <div><div class="nrlab">Fact check · ${s.facts.length} statements</div>${s.facts.map((f) => `<div class="nrfc"><b class="nrv-${esc(f.verdict)}">${fv[f.verdict] ?? "?"}</b><span>${esc(f.verdict === "corrected" && f.corrected ? f.corrected : f.statement)} · <a href="${esc(f.sourceUrl)}" target="_blank" rel="noopener">${esc(f.sourceName || "source")}</a></span></div>`).join("")}</div>
         ${s.comparisons?.length ? `<div><div class="nrlab">Similar cases</div>${s.comparisons.map((c) => `<div class="nrfc"><span>${esc(c.text)}${c.sourceUrl ? ` · <a href="${esc(c.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ""}</span></div>`).join("")}</div>` : ""}
@@ -245,7 +237,7 @@ export async function newsroomScreen(ctx) {
       $("nr-back").onclick = () => { NR.classList.remove("reading"); S.open = null; };
       pane.querySelectorAll("[data-nrcap]").forEach((b) => (b.onclick = () => { S.cap = b.dataset.nrcap; pane.querySelectorAll("[data-nrcap]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); }); $("nr-cap").textContent = s.captions[S.cap]; }));
       const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copied."); } catch { toast("Couldn't copy here; select the text instead."); } };
-      $("nr-copy").onclick = () => copy(s.captions[S.cap]);
+      const cp = $("nr-copy"); if (cp) cp.onclick = () => copy(s.captions[S.cap]);
       const cc = $("nr-copyc"); if (cc) cc.onclick = () => copy(s.andrewComment);
       keywords(s);
     }
@@ -294,7 +286,8 @@ export async function newsroomScreen(ctx) {
     const st = h.settings, src = h.sources;
     host.innerHTML = `<div class="nrcard">
       <div class="nrline"><span class="grow"><b>Newsroom</b> · ${st.on ? "runs every night at 2 a.m. Toronto" : "off: nothing runs on its own"}</span><button type="button" class="mini${st.on ? "" : " gold"}" id="nr-on">${st.on ? "Switch off" : "Switch on"}</button></div>
-      <div class="nrline"><span class="grow">Stories a night</span><input class="nrnum" type="number" id="nr-min" min="1" max="12" value="${st.perNight.min}" aria-label="At least"> to <input class="nrnum" type="number" id="nr-max" min="1" max="12" value="${st.perNight.max}" aria-label="At most"><button type="button" class="mini" id="nr-savepn">Save</button></div>
+      <div class="nrline"><span class="grow">A night: up to</span><input class="nrnum" type="number" id="nr-articles" min="1" max="15" value="${st.perNight.articles}" aria-label="Stories a night"> stories, top <input class="nrnum" type="number" id="nr-posts" min="0" max="4" value="${st.perNight.posts}" aria-label="Posts a night"> as posts<button type="button" class="mini" id="nr-savepn">Save</button></div>
+      <div class="nrline"><span class="grow">Writing</span><span class="st" style="color:var(--done)">On your Claude plan, no charge per story</span></div>
       <div class="nrline"><span class="grow">Samples in the library · ${h.samples ?? 0}</span><button type="button" class="mini" id="nr-clear"${h.samples ? "" : " disabled"}>Clear samples</button></div>
       <div class="nrline"><span class="grow">Buffer</span><span class="st" style="color:var(--muted)">Not connected yet: nights fill the library only</span></div>
       <details><summary>Subjects · ${st.topics.length}</summary><textarea id="nr-topics" aria-label="Subjects, one a line">${esc(st.topics.join("\n"))}</textarea><button type="button" class="mini" id="nr-savet">Save subjects</button></details>
@@ -304,14 +297,14 @@ export async function newsroomScreen(ctx) {
         <p class="hint">News searches (Google News, Canada, last day), one a line; start with "fr:" to search in French</p><textarea id="nr-queries" style="min-height:80px">${esc(src.newsQueries.join("\n"))}</textarea>
         <div style="display:flex;gap:8px"><button type="button" class="mini" id="nr-saves">Save sources</button>${st.sources ? `<button type="button" class="mini" id="nr-resets">Back to the standard list</button>` : ""}</div></details>
     </div>
-    <div class="nrcard nrlog"><div class="nrlab">Nights</div>${h.nights.length ? h.nights.map((n) => `<details data-nrnight="${esc(n.id)}"><summary>${esc(day(n.night))} · ${n.mode === "sample" ? "Sample" : "Live"} · ${n.finishedAt ? `${n.picked} written${n.refused ? ` · ${n.refused} refused` : ""}${n.errors ? ` · ${n.errors} errors` : ""} · $${Number(n.usd).toFixed(2)}` : "running…"}</summary><div class="nrnightbody">Opening…</div></details>`).join("") : `<div class="nrempty">No nights yet.</div>`}</div>`;
+    <div class="nrcard nrlog"><div class="nrlab">Nights</div>${h.nights.length ? h.nights.map((n) => `<details data-nrnight="${esc(n.id)}"><summary>${esc(day(n.night))} · ${n.mode === "sample" ? "Sample" : "Live"} · ${n.finishedAt ? `${n.picked} ${n.picked === 1 ? "story" : "stories"}, ${n.posts} ${n.posts === 1 ? "post" : "posts"}${n.refused ? ` · ${n.refused} refused` : ""}${n.errors ? ` · ${n.errors} errors` : ""}${n.usd ? ` · $${Number(n.usd).toFixed(2)}` : ""}` : n.state === "gathered" ? `${n.found} found · being written` : "running…"}</summary><div class="nrnightbody">Opening…</div></details>`).join("") : `<div class="nrempty">No nights yet.</div>`}</div>`;
     const $ = (id) => document.getElementById(id);
     const save = async (patch, msg) => { try { await api("/newsroom", { method: "PUT", body: JSON.stringify(patch) }); toast(msg); newsroomScreen(ctx); } catch (e) { toast(e.message); } };
     $("nr-on").onclick = () => {
       if (!st.on && !confirm("Switch the Newsroom on? It will run every night at 2 a.m. Toronto. Until Buffer is connected, nights fill the library only; nothing is posted.")) return;
       save({ on: !st.on }, st.on ? "Switched off." : "Switched on.");
     };
-    $("nr-savepn").onclick = () => save({ perNight: { min: Number($("nr-min").value), max: Number($("nr-max").value) } }, "Saved.");
+    $("nr-savepn").onclick = () => save({ perNight: { articles: Number($("nr-articles").value), posts: Number($("nr-posts").value) } }, "Saved.");
     $("nr-savet").onclick = () => save({ topics: $("nr-topics").value.split("\n").map((t) => t.trim()).filter(Boolean) }, "Subjects saved.");
     const lines = (id) => $(id).value.split("\n").map((l) => l.split("|").map((x) => x.trim())).filter((p) => p[0]);
     $("nr-saves").onclick = () => save({ sources: {
@@ -331,10 +324,11 @@ export async function newsroomScreen(ctx) {
         const n = (await api(`/newsroom?night=${encodeURIComponent(d.dataset.nrnight)}`)).night;
         const li = (x, extra = "") => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>${extra}</li>`;
         const sec = (t, items, f) => items?.length ? `<div class="nrlab" style="margin-top:6px">${t} · ${items.length}</div><ul>${items.map(f).join("")}</ul>` : "";
-        box.innerHTML = `<div class="hint" style="margin:4px 0">Read back to ${esc(new Date(n.since).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" }))} · ${n.found.length} found · ${n.usage ? `${n.usage.calls} Claude calls, ${n.usage.searches} searches, $${Number(n.usage.usd).toFixed(2)}` : ""}${n.mode === "sample" ? " · a sample: nothing sent, nothing marked covered" : ""}</div>`
-          + sec("Picked", n.picked, (x) => li(x, ` <span class="why">· ${esc(x.why)}</span>`))
+        box.innerHTML = `<div class="hint" style="margin:4px 0">Read back to ${esc(new Date(n.since).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" }))} · ${n.found.length} found · ${n.usage?.usd ? `$${Number(n.usage.usd).toFixed(2)}` : "written on your Claude plan"}${n.mode === "sample" ? " · a sample: nothing sent, nothing marked covered" : ""}</div>`
+          + sec("Posts", (n.picked ?? []).filter((x) => x.kind === "post"), (x) => li(x, ` <span class="why">· ${esc(x.why)}</span>`))
+          + sec("Stories (library)", (n.picked ?? []).filter((x) => x.kind !== "post"), (x) => li(x, ` <span class="why">· ${esc(x.why)}</span>`))
           + sec("Updates to earlier stories (not posted)", n.updates, (x) => li(x, ` <span class="why">· ${esc(x.step)} · ${esc(x.why)}</span>`))
-          + sec("Refused", n.refused, (x) => li(x, ` <span class="why">· ${esc((x.why ?? []).join("; "))}</span>`))
+          + sec("Refused", (n.refused ?? []).filter((x) => !x.fixed), (x) => li(x, ` <span class="why">· ${esc((x.why ?? []).join("; "))}</span>`))
           + sec("Skipped", n.skipped, (x) => li(x, ` <span class="why">· ${esc(x.why)}</span>`))
           + sec("Errors", n.errors, (x) => `<li>${esc(x)}</li>`)
           + sec("Notes", n.usage?.notes, (x) => `<li>${esc(x)}</li>`)

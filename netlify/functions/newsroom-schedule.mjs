@@ -3,7 +3,7 @@ import { settings, torontoHour } from "./lib/newsroom.mjs";
 import { siteOrigin } from "./lib/site.mjs";
 
 /**
- * The Newsroom's night, about 2 a.m. Toronto (spec). Netlify's schedules are in UTC and 2 a.m. in Toronto is 07:00
+ * The Newsroom's gather, 2 a.m. Toronto (free); the writing task on Andrew's Claude plan picks the queue up after. Netlify's schedules are in UTC and 2 a.m. in Toronto is 07:00
  * UTC in winter and 06:00 in summer, so this wakes at both and goes on only when it is really 2 a.m. there. It does
  * nothing at all until Andrew switches the Newsroom on in the Control room.
  */
