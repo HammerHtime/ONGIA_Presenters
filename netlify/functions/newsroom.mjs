@@ -2,7 +2,7 @@ import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { getMeta, putMeta } from "./lib/store.mjs";
 import { siteOrigin } from "./lib/site.mjs";
 import { xlsx } from "./lib/xlsx.mjs";
-import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples } from "./lib/newsroom.mjs";
+import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples } from "./lib/newsroom.mjs";
 import { typeOf } from "./lib/newsimage.mjs";
 
 /**
@@ -17,6 +17,7 @@ import { typeOf } from "./lib/newsimage.mjs";
  *   POST /api/newsroom?run=1              { mode: "sample" | "live" } Run now (in the background)
  *   POST /api/newsroom?xlsx=1             { ids } the current results as an Excel file, keywords in their own columns
  *   DELETE /api/newsroom?samples=1        take every sample story out of the library (the nights' logs stay)
+ *   POST /api/newsroom?recheck=1          today's guards applied to the sample stories; those that fail go, logged
  */
 export const newsroomUsers = () => String(process.env.NEWSROOM_USERS || "president@ongia.ca").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const STALE_MS = 20 * 60 * 1000;
@@ -74,6 +75,7 @@ export default async (req) => {
   }
 
   if (req.method === "DELETE" && q.get("samples")) return json({ cleared: await clearSamples() });
+  if (req.method === "POST" && q.get("recheck")) return json(await recheckSamples());
 
   if (req.method === "POST" && q.get("xlsx")) {
     const body = await req.json().catch(() => ({}));
