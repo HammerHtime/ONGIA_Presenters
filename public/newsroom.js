@@ -295,6 +295,7 @@ export async function newsroomScreen(ctx) {
     host.innerHTML = `<div class="nrcard">
       <div class="nrline"><span class="grow"><b>Newsroom</b> · ${st.on ? "runs every night at 2 a.m. Toronto" : "off: nothing runs on its own"}</span><button type="button" class="mini${st.on ? "" : " gold"}" id="nr-on">${st.on ? "Switch off" : "Switch on"}</button></div>
       <div class="nrline"><span class="grow">Stories a night</span><input class="nrnum" type="number" id="nr-min" min="1" max="12" value="${st.perNight.min}" aria-label="At least"> to <input class="nrnum" type="number" id="nr-max" min="1" max="12" value="${st.perNight.max}" aria-label="At most"><button type="button" class="mini" id="nr-savepn">Save</button></div>
+      <div class="nrline"><span class="grow">Samples in the library · ${h.samples ?? 0}</span><button type="button" class="mini" id="nr-clear"${h.samples ? "" : " disabled"}>Clear samples</button></div>
       <div class="nrline"><span class="grow">Buffer</span><span class="st" style="color:var(--muted)">Not connected yet: nights fill the library only</span></div>
       <details><summary>Subjects · ${st.topics.length}</summary><textarea id="nr-topics" aria-label="Subjects, one a line">${esc(st.topics.join("\n"))}</textarea><button type="button" class="mini" id="nr-savet">Save subjects</button></details>
       <details><summary>Sources · ${src.feeds.length} feeds, ${src.officialSites.length} police and agency sites, ${src.newsQueries.length} news searches${st.sources ? " (changed here)" : ""}</summary>
@@ -318,6 +319,10 @@ export async function newsroomScreen(ctx) {
       officialSites: lines("nr-sites").map(([name, domain, province, photos]) => ({ name, domain, province, photos: /^y/i.test(photos ?? ""), agency: name })),
       newsQueries: $("nr-queries").value.split("\n").map((q) => q.trim()).filter(Boolean),
     } }, "Sources saved.");
+    $("nr-clear").onclick = async () => {
+      if (!confirm("Take every sample story out of the library? The nights' logs stay.")) return;
+      try { const r = await api("/newsroom?samples=1", { method: "DELETE" }); toast(`${r.cleared} sample ${r.cleared === 1 ? "story" : "stories"} cleared.`); ctx.state.open = null; newsroomScreen(ctx); } catch (e) { toast(e.message); }
+    };
     const rs = $("nr-resets"); if (rs) rs.onclick = () => save({ sources: null }, "Back to the standard list.");
     host.querySelectorAll("[data-nrnight]").forEach((d) => (d.ontoggle = async () => {
       if (!d.open || d.dataset.loaded) return; d.dataset.loaded = "1";

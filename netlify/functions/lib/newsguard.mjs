@@ -140,9 +140,30 @@ export function refusals(draft, { governmentDomains = [], officialDomains = [] }
   const nums = unsourcedNumbers(texts, draft.facts ?? []);
   if (nums.length) why.push(`has numbers no checked source carries: ${nums.join(", ")}`);
   why.push(...lawProblems(draft.facts, governmentDomains));
+  why.push(...incomplete(draft));
   if ((draft.facts ?? []).some((f) => !f.verdict)) why.push("a statement was never checked");
   if (draft.photo?.url && !onDomain(draft.photo.url, officialDomains)) why.push("the photo is not from an official release");
   if (draft.photo?.url && draft.photo.person !== false) why.push("the photo may show a person");
+  return why;
+}
+
+/**
+ * A draft must be whole and confirmed before it is kept (first live samples, 28 Nov 2026: a source Claude could not open
+ * came back as "DO NOT PUBLISH", "[SOURCE LINK NEEDED]" or empty captions, and one whose site blocked the checker was
+ * kept with most of its facts unconfirmed). Every caption and the image's words present, no placeholder anywhere, a real
+ * source address, and at least two confirmed facts with most of them confirmed.
+ */
+const PLACEHOLDER = /do not publish|on hold|\bhold\b|not verified|could not be (read|verified|confirmed)|link needed|\[[^\]\n]{2,40}\]|\btbd\b|\bxx+\b|lorem ipsum/i;
+export function incomplete(draft) {
+  const why = [];
+  const need = draft.required ?? {};
+  const empty = Object.entries(need).filter(([, v]) => !String(v ?? "").trim()).map(([k]) => k);
+  if (empty.length) why.push(`incomplete: no ${empty.join(", ")}`);
+  if ((draft.texts ?? []).some((t) => PLACEHOLDER.test(String(t ?? "")))) why.push("has placeholder text instead of a finished post");
+  if (draft.sourceUrl !== undefined && (!/^https?:\/\//.test(draft.sourceUrl ?? "") || /news\.google\./.test(draft.sourceUrl))) why.push("its source could not be opened (only a Google News link)");
+  const facts = draft.facts ?? [];
+  const good = facts.filter((f) => f.verdict === "confirmed" || f.verdict === "corrected").length;
+  if (draft.required && (good < 2 || good < facts.length * 0.6)) why.push(`its facts could not be confirmed (${good} of ${facts.length})`);
   return why;
 }
 

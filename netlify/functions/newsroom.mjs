@@ -2,7 +2,7 @@ import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { getMeta, putMeta } from "./lib/store.mjs";
 import { siteOrigin } from "./lib/site.mjs";
 import { xlsx } from "./lib/xlsx.mjs";
-import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry } from "./lib/newsroom.mjs";
+import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples } from "./lib/newsroom.mjs";
 import { typeOf } from "./lib/newsimage.mjs";
 
 /**
@@ -16,6 +16,7 @@ import { typeOf } from "./lib/newsimage.mjs";
  *   PUT  /api/newsroom?story=<id>         { keywords } Andrew's keyword changes (new ones join the lists)
  *   POST /api/newsroom?run=1              { mode: "sample" | "live" } Run now (in the background)
  *   POST /api/newsroom?xlsx=1             { ids } the current results as an Excel file, keywords in their own columns
+ *   DELETE /api/newsroom?samples=1        take every sample story out of the library (the nights' logs stay)
  */
 export const newsroomUsers = () => String(process.env.NEWSROOM_USERS || "president@ongia.ca").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const STALE_MS = 20 * 60 * 1000;
@@ -34,7 +35,7 @@ export default async (req) => {
     if (q.get("night")) { const n = await getNight(q.get("night")); return n ? json({ night: n }) : fail("No such night.", 404); }
     const set = await settings();
     const nights = await Promise.all((await listNights(30)).map(async (id) => { const n = await getNight(id); return n && { id, night: n.night, mode: n.mode, by: n.by, startedAt: n.startedAt, finishedAt: n.finishedAt ?? null, picked: n.picked?.length ?? 0, found: n.found?.length ?? 0, refused: n.refused?.length ?? 0, errors: n.errors?.length ?? 0, usd: n.usage?.usd ?? 0 }; }));
-    return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running() });
+    return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running(), samples: (await getIndex()).filter((s) => s.mode === "sample").length });
   }
 
   if (req.method === "PUT" && q.get("story")) {
@@ -71,6 +72,8 @@ export default async (req) => {
     }
     return json({ running: await running() }, 202);
   }
+
+  if (req.method === "DELETE" && q.get("samples")) return json({ cleared: await clearSamples() });
 
   if (req.method === "POST" && q.get("xlsx")) {
     const body = await req.json().catch(() => ({}));
