@@ -61,6 +61,16 @@ ok("removed by the checker, it no longer matters", G.lawProblems(law("https://ww
 ok("a photo from a news outlet is refused", G.refusals({ texts: [], facts: [], photo: { url: "https://www.cbc.ca/i/guns.jpg", person: false } }, { officialDomains: ["peelpolice.ca"] }).some((w) => /official release/.test(w)));
 ok("a photo not cleared of people is refused", G.refusals({ texts: [], facts: [], photo: { url: "https://peelpolice.ca/i/guns.jpg" } }, { officialDomains: ["peelpolice.ca"] }).some((w) => /person/.test(w)));
 
+console.log("— only whole, confirmed drafts are kept");
+const whole = { headline: "h", summary: "s", "LinkedIn caption": "l", "Instagram caption": "i", "X caption": "x", "image headline": "ih", "image kicker": "k" };
+const two = [{ id: "a", verdict: "confirmed" }, { id: "b", verdict: "confirmed" }];
+ok("a complete, confirmed draft passes", G.incomplete({ required: whole, texts: ["fine"], sourceUrl: "https://tps.ca/1", facts: two }).length === 0);
+ok("an empty caption refuses it, and says which", G.incomplete({ required: { ...whole, "X caption": "" }, texts: [], sourceUrl: "https://tps.ca/1", facts: two }).some((w) => /no X caption/.test(w)));
+ok("'DO NOT PUBLISH', 'on hold' and '[SOURCE LINK NEEDED]' refuse it", ["DO NOT PUBLISH. On hold.", "Source: [SOURCE LINK NEEDED]", "HOLD: source not verified"].every((t) => G.incomplete({ required: whole, texts: [t], sourceUrl: "https://tps.ca/1", facts: two }).some((w) => /placeholder/.test(w))));
+ok("a Google News link as the source refuses it", G.incomplete({ required: whole, texts: [], sourceUrl: "https://news.google.com/rss/articles/CBMi", facts: two }).some((w) => /Google News/.test(w)));
+ok("most facts unconfirmed (site blocked the checker) refuses it", G.incomplete({ required: whole, texts: [], sourceUrl: "https://tps.ca/1", facts: [...two, ...[1, 2, 3, 4].map((i) => ({ id: `r${i}`, verdict: "removed" }))] }).some((w) => /could not be confirmed \(2 of 6\)/.test(w)));
+ok("fewer than two confirmed facts refuses it", G.incomplete({ required: whole, texts: [], sourceUrl: "https://tps.ca/1", facts: [two[0]] }).length === 1);
+
 console.log("— one post per story: the case thread");
 const lib = [
   { id: "s1", night: "2026-11-12", city: "Brampton", headline: "Two arrested after Brampton traffic stop", caseKey: { project: "Project Mantis", agency: "Peel Regional Police", details: ["handguns"] }, keywords: { agency: ["Peel Regional Police"], specifics: ["ghost gun"] } },
@@ -220,11 +230,11 @@ console.log("— one repair: a name taken out saves the story");
     const cap = "A spokesperson, Morgan Ellery, said 2 inmates were charged. #ONGIA";      // made up
     const fixedCap = "A spokesperson said 2 inmates were charged. #ONGIA";
     const im = { kicker: "SEIZURE · KINGSTON, ON", headline: "Contraband seized at a prison", figures: [], view: "Prison contraband is a business.", source: "CSC news release" };
-    const f = [{ id: "f1", statement: "2 inmates were charged", kind: "charge", sourceName: "CSC", sourceUrl: "https://www.canada.ca/en/csc/news/1" }];
+    const f = [{ id: "f1", statement: "2 inmates were charged", kind: "charge", sourceName: "CSC", sourceUrl: "https://www.canada.ca/en/csc/news/1" }, { id: "f2", statement: "Contraband was seized at the Kingston institution", kind: "place", sourceName: "CSC", sourceUrl: "https://www.canada.ca/en/csc/news/1" }];
     if (name === "report_items") return rp({ items: [{ title: "Contraband seized at Kingston prison", url: "https://www.canada.ca/en/csc/news/1", outlet: "CSC", published: "", snippet: "", official: true }] });
     if (name === "choose") return rp({ picks: [{ n: 1, type: "drugs", why: "prison contraband", goodNews: false, bigPicture: false, significant: false, agency: "CSC", city: "Kingston", province: "ON", project: "", details: [] }], updates: [], skipped: [] });
     if (name === "submit_draft") return rp({ sourceName: "Correctional Service Canada", sourceUrl: "https://www.canada.ca/en/csc/news/1", sourceOfficial: true, city: "Kingston", province: "ON", headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", captions: { linkedin: cap, instagram: cap, x: cap }, image: im, keywords: { where: ["Kingston"], agency: ["Correctional Service Canada"], crime: ["drugs"], specifics: [], outcome: ["charges"], people: ["adult"] }, hashtags: [], facts: f, comparisons: [], namesInSources: ["Morgan Ellery"], photo: { url: "", description: "" }, andrewComment: "" });
-    if (name === "submit_check") return rp({ facts: [{ id: "f1", verdict: "confirmed", corrected: "", sourceUrl: f[0].sourceUrl, note: "" }], captions: { linkedin: cap, instagram: cap, x: cap }, image: im, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
+    if (name === "submit_check") return rp({ facts: f.map((x) => ({ id: x.id, verdict: "confirmed", corrected: "", sourceUrl: x.sourceUrl, note: "" })), captions: { linkedin: cap, instagram: cap, x: cap }, image: im, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
     if (name === "submit_edit") return rp({ captions: { linkedin: cap, instagram: cap, x: cap }, view: im.view, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
     if (name === "submit_repair") return rp({ captions: { linkedin: fixedCap, instagram: fixedCap, x: fixedCap }, image: im, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
     throw new Error(name);
@@ -247,5 +257,8 @@ const u = N.newUsage();
 const got = await N.ask({ client: picky, usage: u, system: "s", content: "c", submit: { name: "report_items", description: "d", schema: { type: "object" } } });
 ok("turned down once, it is sent again without the fallback or strict format, and the answer comes back", Array.isArray(got.items) && seen.length === 2 && !seen[1].fallbacks && seen[1].tools.every((t) => !("strict" in t)) && /without the fallback/.test(u.notes?.[0] ?? ""));
 
+const before = (await N.getIndex()).length, samples = (await N.getIndex()).filter((x) => x.mode === "sample").length;
+const cl = await (await call("?samples=1", { method: "DELETE" })).json();
+ok("Clear samples takes the sample stories and their images out, and leaves live ones", cl.cleared === samples && (await N.getIndex()).length === before - samples && !(await N.getIndex()).some((x) => x.mode === "sample") && !(await N.getImage(story.imageKey)));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
