@@ -283,14 +283,16 @@ export async function submitStory(queueId, body) {
   const s = {
     kind, night: q.night, mode: q.mode, createdAt: new Date().toISOString(), by: clean(body.by, 80) || "the writing task",
     type, city: clean(body.city, 80), province: clean(body.province, 2).toUpperCase(), country: "Canada",
-    headline: clean(body.headline, 200), summary: clean(body.summary, 1500), commentary: clean(body.commentary, 3000),
+    // A library story is a summary, what it connects to and the link; no ONGIA view (Andrew, 28 Nov 2026). Only the
+    // two posts carry ONGIA's view, in their captions.
+    headline: clean(body.headline, 200), summary: clean(body.summary, 1500), commentary: kind === "post" ? clean(body.commentary, 3000) : "",
     captions: kind === "post" ? { linkedin: clean(body.captions?.linkedin), instagram: clean(body.captions?.instagram, 2500), x: clean(body.captions?.x, 300) } : null,
     image: kind === "post" ? { kicker: clean(body.image?.kicker, 80), headline: clean(body.image?.headline, 140), view: clean(body.image?.view, 500), source: clean(body.image?.source, 120), figures: (Array.isArray(body.image?.figures) ? body.image.figures : []).slice(0, 3).map((f) => ({ value: clean(f?.value, 24), label: clean(f?.label, 50) })).filter((f) => f.value), date: longDate(q.night) } : null,
     andrewComment: kind === "post" ? clean(body.andrewComment, 4000) : "",
     source: { name: clean(body.source?.name, 160), url: clean(body.source?.url, 600), official: !!body.source?.official, published: clean(body.source?.published, 60) },
     otherSources: (Array.isArray(body.otherSources) ? body.otherSources : []).slice(0, 8).map((o) => ({ name: clean(o?.name, 120), url: clean(o?.url, 600) })).filter((o) => o.url),
     facts: (Array.isArray(body.facts) ? body.facts : []).slice(0, 40).map((f, i) => ({ id: clean(f?.id, 10) || `f${i + 1}`, statement: clean(f?.statement, 600), kind: clean(f?.kind, 20) || "other", sourceName: clean(f?.sourceName, 160), sourceUrl: clean(f?.sourceUrl, 600), verdict: ["confirmed", "corrected", "removed"].includes(f?.verdict) ? f.verdict : null, corrected: clean(f?.corrected, 600), note: clean(f?.note, 300) })),
-    comparisons: (Array.isArray(body.comparisons) ? body.comparisons : []).slice(0, 6).map((c) => ({ text: clean(c?.text, 300), storyId: clean(c?.storyId, 40), sourceUrl: clean(c?.sourceUrl, 600) })),
+    comparisons: [...(Array.isArray(body.connections) ? body.connections : []), ...(Array.isArray(body.comparisons) ? body.comparisons : [])].slice(0, 6).map((c) => ({ text: clean(c?.text, 300), storyId: clean(c?.storyId, 40), sourceUrl: clean(c?.sourceUrl ?? c?.url, 600) })).filter((c) => c.text),
     keywords: Object.fromEntries(["where", "agency", "crime", "specifics", "outcome", "people"].map((k) => [k, list(body.keywords?.[k], 20, 80)])),
     hashtags: list(body.hashtags, 12, 40), bigPicture: !!body.bigPicture, why: clean(body.why, 400), rank: Number(body.rank) || null,
     caseKey: { project: clean(body.caseKey?.project, 120), agency: clean(body.caseKey?.agency, 160), details: list(body.caseKey?.details, 8, 80) },

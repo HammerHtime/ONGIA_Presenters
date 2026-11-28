@@ -225,21 +225,40 @@ export async function newsroomScreen(ctx) {
       pane.innerHTML = `<button type="button" class="mini nrback" id="nr-back">‹ Back</button>
         <div><div class="nrpm"><span style="color:${tc};font-weight:700">${esc(tl)}</span><span>${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span style="color:var(--muted)">${esc(day(s.night))}</span>${s.mode === "sample" ? `<span class="nrsample">Sample</span>` : ""}${s.bigPicture ? `<span style="color:var(--navy);font-weight:700">Bigger picture</span>` : ""}<span style="margin-left:auto;color:${pc};font-weight:600">${s.kind === "brief" ? "Brief: library only" : s.mode === "sample" ? "Post · not sent (sample)" : pl}</span></div>
           <h2>${esc(s.headline)}</h2><a href="${esc(s.source.url)}" target="_blank" rel="noopener" style="font-size:12.5px">Source: ${esc(s.source.name)}${s.source.official ? " (official release)" : ""}</a></div>
-        ${s.kind === "brief" ? `<div class="nrcap">${esc(s.summary)}${s.commentary ? `\n\n${esc(s.commentary)}` : ""}</div>` : `<div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
+        ${s.kind === "brief" ? `<div class="nrcap">${esc(s.summary)}</div><a class="mini" style="align-self:flex-start;text-decoration:none" href="${esc(s.source.url)}" target="_blank" rel="noopener">Read the article ›</a>` : `<div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
           <div class="nrcaps"><div class="nrtabs" role="tablist">${Object.entries(caps).map(([k, l]) => `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}">${l}</button>`).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
           <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>`}
         ${s.andrewComment ? `<div><div class="nrtabs"><span class="nrlab">Your comment for LinkedIn</span><button type="button" class="mini copy" id="nr-copyc">Copy</button></div><div class="nrcap">${esc(s.andrewComment)}</div></div>` : ""}
         <div><div class="nrlab">Fact check · ${s.facts.length} statements</div>${s.facts.map((f) => `<div class="nrfc"><b class="nrv-${esc(f.verdict)}">${fv[f.verdict] ?? "?"}</b><span>${esc(f.verdict === "corrected" && f.corrected ? f.corrected : f.statement)} · <a href="${esc(f.sourceUrl)}" target="_blank" rel="noopener">${esc(f.sourceName || "source")}</a></span></div>`).join("")}</div>
-        ${s.comparisons?.length ? `<div><div class="nrlab">Similar cases</div>${s.comparisons.map((c) => `<div class="nrfc"><span>${esc(c.text)}${c.sourceUrl ? ` · <a href="${esc(c.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ""}</span></div>`).join("")}</div>` : ""}
+        ${connects(s)}
         ${s.thread?.length ? `<div><div class="nrlab">Case thread · ${s.thread.length + 1} steps</div><div class="nrfc"><span style="color:var(--muted)">${esc(day(s.night))}</span><span>${esc(s.headline)} (posted)</span></div>${s.thread.map((t) => `<div class="nrfc"><span style="color:var(--muted)">${esc(day(t.at.slice(0, 10)))}</span><span><b>${esc(t.step)}</b>: <a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.headline)}</a> (not posted)</span></div>`).join("")}</div>` : ""}
         <div><div class="nrlab">Keywords</div><div class="nrkw" id="nr-kw"></div></div>
         ${s.otherSources?.length ? `<div class="nrfc" style="color:var(--muted)"><span>Also reported by ${s.otherSources.map((o) => `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a>`).join(", ")}</span></div>` : ""}`;
       $("nr-back").onclick = () => { NR.classList.remove("reading"); S.open = null; };
+      pane.querySelectorAll("[data-nrgo]").forEach((b) => (b.onclick = () => openStory(b.dataset.nrgo)));
       pane.querySelectorAll("[data-nrcap]").forEach((b) => (b.onclick = () => { S.cap = b.dataset.nrcap; pane.querySelectorAll("[data-nrcap]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); }); $("nr-cap").textContent = s.captions[S.cap]; }));
       const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copied."); } catch { toast("Couldn't copy here; select the text instead."); } };
       const cp = $("nr-copy"); if (cp) cp.onclick = () => copy(s.captions[S.cap]);
       const cc = $("nr-copyc"); if (cc) cc.onclick = () => copy(s.andrewComment);
       keywords(s);
+    }
+    // What a story connects to (Andrew, 28 Nov 2026): the links its writer found (similar cases, the wider pattern its
+    // source describes) and the stories already in the library that share its case, agency or crime and details.
+    function related(s) {
+      const k = (x) => fold(x).trim();
+      const mine = { crime: new Set((s.keywords?.crime ?? []).map(k)), spec: new Set((s.keywords?.specifics ?? []).map(k)), agency: new Set((s.keywords?.agency ?? []).map(k)) };
+      return all.filter((o) => o.id !== s.id).map((o) => {
+        const crime = (o.keywords?.crime ?? []).some((x) => mine.crime.has(k(x)));
+        const spec = (o.keywords?.specifics ?? []).filter((x) => mine.spec.has(k(x))).length;
+        const agency = (o.keywords?.agency ?? []).some((x) => mine.agency.has(k(x)));
+        const score = (crime ? 2 : 0) + spec * 2 + (agency ? 1 : 0) + (crime && o.province && o.province !== s.province ? 1 : 0);
+        return [score, o, crime && o.province !== s.province ? `same kind of case in ${o.province || "another province"}` : agency ? "same agency" : spec ? "same details" : "same kind of case"];
+      }).filter(([n]) => n >= 3).sort((a, b) => b[0] - a[0] || String(b[1].night).localeCompare(String(a[1].night))).slice(0, 4);
+    }
+    function connects(s) {
+      const found = (s.comparisons ?? []).map((c) => `<div class="nrfc"><span>${esc(c.text)}${c.sourceUrl ? ` · <a href="${esc(c.sourceUrl)}" target="_blank" rel="noopener">source</a>` : ""}</span></div>`);
+      const lib = related(s).map(([, o, why]) => `<div class="nrfc"><span><button type="button" class="nrkey" data-nrgo="${esc(o.id)}" style="font-size:13px;padding:0;background:none;color:var(--navy);text-decoration:underline">${esc(o.headline)}</button> <span style="color:var(--muted)">· ${esc(day(o.night))} · ${esc([o.city, o.province].filter(Boolean).join(", "))} · ${esc(why)}</span></span></div>`);
+      return found.length || lib.length ? `<div><div class="nrlab">Connects to</div>${found.join("")}${lib.join("")}</div>` : "";
     }
     function keywords(s) {
       const box = $("nr-kw");

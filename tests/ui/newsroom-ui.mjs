@@ -79,6 +79,9 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
   if (tag === "wide") {
     await pane.locator("#nr-kadd").fill("Project Example"); await pane.locator("#nr-kadd").press("Enter"); await p.waitForTimeout(600);
     ok("wide: a keyword added by hand is saved", /Project Example/.test(await pane.locator("#nr-kw").innerText()) && (await (await api(`/api/newsroom?story=${idx.find((x) => x.kind === "post").id}`)).json()).story.keywords.specifics.includes("Project Example"));
+    await p.locator(".nrrow", { hasText: "Winnipeg" }).click(); await p.waitForTimeout(700);
+    ok("wide: a library story shows its summary and Read the article, and no ONGIA view", /Police seized fentanyl/.test(await pane.innerText()) && await pane.locator("a", { hasText: "Read the article" }).count() === 1 && !/keeps moving through the Prairies/.test(await pane.innerText()) && await pane.locator("#nr-cap").count() === 0);
+    if (D) await p.screenshot({ path: D + "newsroom-brief.png" });
     await p.fill("#nr-q", "peel ghost"); await p.waitForTimeout(200);
     ok("wide: search narrows as you type, with a count ('peel ghost')", /1 story/.test(await p.locator("#nr-n").innerText()));
     await p.fill("#nr-q", "halifax"); await p.waitForTimeout(200);
