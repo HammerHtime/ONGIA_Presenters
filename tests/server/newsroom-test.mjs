@@ -257,6 +257,15 @@ const u = N.newUsage();
 const got = await N.ask({ client: picky, usage: u, system: "s", content: "c", submit: { name: "report_items", description: "d", schema: { type: "object" } } });
 ok("turned down once, it is sent again without the fallback or strict format, and the answer comes back", Array.isArray(got.items) && seen.length === 2 && !seen[1].fallbacks && seen[1].tools.every((t) => !("strict" in t)) && /without the fallback/.test(u.notes?.[0] ?? ""));
 
+{
+  const bad = { id: "20261128-badbadbad0", night: "2026-11-28", mode: "sample", type: "guns", city: "", province: "", headline: "HOLD: source not verified", summary: "", commentary: "", captions: { linkedin: "DO NOT PUBLISH", instagram: "", x: "" }, image: { kicker: "", headline: "", figures: [], view: "" }, source: { url: "https://news.google.com/rss/articles/x" }, facts: [], keywords: {} };
+  await N.putStory(bad); await N.saveToIndex([bad]);
+  await putMeta("news:night:2026-11-28-sample-test", { id: "2026-11-28-sample-test", night: "2026-11-28", mode: "sample", stories: [bad.id], picked: [{ title: "x", storyId: bad.id }], refused: [] });
+  const rc = await (await call("?recheck=1", { method: "POST" })).json();
+  const nlog = await getMeta("news:night:2026-11-28-sample-test");
+  ok("re-check takes out a sample made before the guard, and its night's log says why", rc.removed.some((r) => r.id === bad.id) && !(await N.getStory(bad.id)) && !(await N.getIndex()).some((x) => x.id === bad.id) && nlog.refused.some((r) => /placeholder/.test(r.why.join(" ")) && /re-check/.test(r.why.join(" "))) && !nlog.picked.length, JSON.stringify(rc));
+  ok("…and keeps the sound ones", rc.kept >= 1);
+}
 const before = (await N.getIndex()).length, samples = (await N.getIndex()).filter((x) => x.mode === "sample").length;
 const cl = await (await call("?samples=1", { method: "DELETE" })).json();
 ok("Clear samples takes the sample stories and their images out, and leaves live ones", cl.cleared === samples && (await N.getIndex()).length === before - samples && !(await N.getIndex()).some((x) => x.mode === "sample") && !(await N.getImage(story.imageKey)));

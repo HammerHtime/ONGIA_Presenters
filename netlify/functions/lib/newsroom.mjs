@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { anthropicKey } from "./contract.mjs";
 import { getMeta, putMeta, listMetaKeys, writeRaw, readRaw, deleteMeta } from "./store.mjs";
-import { collapse, refusals, caseMatch, canonUrl, onDomain, domainOf, fold } from "./newsguard.mjs";
+import { collapse, refusals, caseMatch, canonUrl, onDomain, domainOf, fold, incomplete, unsourcedNumbers, lawProblems, likeness } from "./newsguard.mjs";
 import { renderPost, TYPES, typeOf } from "./newsimage.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +94,46 @@ export async function clearSamples() {
   for (const s of gone) { await deleteMeta(`news:story:${s.id}`); await deleteMeta(`news:img:${s.id}`); }
   await putMeta("news:index", idx.filter((s) => s.mode !== "sample"));
   return gone.length;
+}
+
+/**
+ * Today's guards applied again to the sample stories already in the library (no Claude, no cost): a story that would be
+ * refused now is taken out, with the reason added to its night's log. For samples made before a guard existed.
+ */
+export async function recheckSamples() {
+  const idx = await getIndex();
+  const gov = FILE_SOURCES.governmentDomains;
+  const out = { kept: 0, removed: [] };
+  const why = new Map();
+  const seen = new Map();
+  for (const e of idx.filter((x) => x.mode === "sample").sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const s = await getStory(e.id);
+    if (!s) continue;
+    const texts = [s.headline, s.summary, s.commentary, ...Object.values(s.captions ?? {}), s.image?.kicker, s.image?.headline, s.image?.view, ...(s.image?.figures ?? []).flatMap((f) => [f.value, f.label]), s.andrewComment];
+    const required = { headline: s.headline, summary: s.summary, "LinkedIn caption": s.captions?.linkedin, "Instagram caption": s.captions?.instagram, "X caption": s.captions?.x, "image headline": s.image?.headline, "image kicker": s.image?.kicker };
+    const w = [...incomplete({ texts, required, sourceUrl: s.source?.url, facts: s.facts }), ...lawProblems(s.facts, gov)];
+    const nums = unsourcedNumbers(texts, s.facts); if (nums.length) w.push(`has numbers no checked source carries: ${nums.join(", ")}`);
+    // One story, once: a sample that repeats one already kept (the same source, or the same headline) goes too.
+    const twin = !w.length && [...seen.values()].find((k) => (s.source?.url && canonUrl(k.url) === canonUrl(s.source.url)) || likeness(k.headline, s.headline) >= 0.7);
+    if (twin) w.push(`same story as an earlier sample ("${twin.headline}")`);
+    if (!w.length) { out.kept++; seen.set(s.id, { url: s.source?.url ?? "", headline: s.headline }); continue; }
+    await deleteMeta(`news:story:${s.id}`); await deleteMeta(`news:img:${s.id}`);
+    out.removed.push({ id: s.id, night: s.night, title: s.headline || "(no headline)", why: w });
+    why.set(s.id, { title: s.headline || "(no headline)", why: w });
+  }
+  if (out.removed.length) {
+    await putMeta("news:index", idx.filter((x) => !why.has(x.id)));
+    for (const id of await listNights(60)) {
+      const n = await getNight(id);
+      const hit = (n?.stories ?? []).filter((sid) => why.has(sid));
+      if (!hit.length) continue;
+      n.stories = n.stories.filter((sid) => !why.has(sid));
+      n.picked = (n.picked ?? []).filter((p) => !why.has(p.storyId));
+      n.refused = [...(n.refused ?? []), ...hit.map((sid) => ({ title: why.get(sid).title, url: "", why: [...why.get(sid).why, "refused on a later re-check"] }))];
+      await putMeta(`news:night:${id}`, n);
+    }
+  }
+  return out;
 }
 
 /** The library list entry for a story: what the tiles and the search need, no more. */
