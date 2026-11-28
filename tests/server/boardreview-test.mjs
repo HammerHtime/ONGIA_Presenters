@@ -182,9 +182,11 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   const R = await import("../../netlify/functions/lib/review.mjs");
   const old = (sel, clo) => ({ selfOpens: sel, peerOpens: sel, closes: clo, questions: { director: [{ id: "prep", title: "Prepared", text: "Attends meetings" }], self: [{ id: "portfolio", text: "How did my area of responsibility move forward?" }] } });
   const open = R.freshWording(old("2020-01-01", "2999-01-01"));
-  ok("an open review takes the new wording, by question id", open.questions.director[0].title === "Prepared and engaged" && /camera on/.test(open.questions.director[0].text) && /strengthen my portfolio/.test(open.questions.self[0].text));
+  ok("an open review takes the new wording, by question id", open.questions.director[0].title === "Prepared and engaged" && /camera on/.test(open.questions.director[0].text) && /strengthen my portfolio/.test(open.questions.self.find((q) => q.id === "portfolio").text));
   const closed = R.freshWording(old("2020-01-01", "2020-02-01"));
   ok("a closed review keeps the wording it ran with", closed.questions.director[0].title === "Prepared");
+  ok("an open review gains the new 2026 goals question, second in the self-review", open.questions.self[1].id === "goals" && /Go-To Centre/.test(open.questions.self[1].text) && open.questions.self.some((q) => q.id === "portfolio"));
+  ok("a closed review doesn't", !closed.questions.self.some((q) => q.id === "goals"));
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

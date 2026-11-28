@@ -97,6 +97,8 @@ for (const q of ["prep", "follow", "beyond", "voice", "decide", "trust", "ambass
 ok("the scale says what each number means", /4 · Strong: does this well consistently/.test(await p.locator('[data-w="prep"]').innerText()));
 ok("44px tap targets on a phone", (await p.locator('[data-q="prep"][data-v="4"]').boundingBox()).height >= 44);
 ok("Prepared reads as Andrew reworded it", /Prepared and engaged/.test(await p.locator("main").innerText()) && /camera on when virtual/.test(await p.locator("main").innerText()));
+await p.locator('textarea[data-a="goals"]').fill("Spoke at two police conferences; mapped the training gaps in the Prairies.");
+ok("the 2026 goals question lists the three pillars", /Go-To Centre/.test(await p.locator("main").innerText()) && /Growth & Gaps/.test(await p.locator("main").innerText()));
 ok("the portfolio question asks how they strengthened it for ONGIA", /strengthen my portfolio this year to benefit ONGIA/.test(await p.locator("main").innerText()));
 await p.locator("#save").click(); await p.waitForTimeout(800);
 ok("Save says plainly it's a draft, not sent", /Saved as a draft. Not sent yet./.test(await p.locator("#said").innerText()));
