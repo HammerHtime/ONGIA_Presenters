@@ -96,9 +96,17 @@ await p.locator('textarea[data-a="grow"]').fill("Brought in a new sponsor contac
 for (const q of ["prep", "follow", "beyond", "voice", "decide", "trust", "ambassador", "grow"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 ok("the scale says what each number means", /4 · Strong: does this well consistently/.test(await p.locator('[data-w="prep"]').innerText()));
 ok("44px tap targets on a phone", (await p.locator('[data-q="prep"][data-v="4"]').boundingBox()).height >= 44);
+ok("Prepared reads as Andrew reworded it", /Prepared and engaged/.test(await p.locator("main").innerText()) && /camera on when virtual/.test(await p.locator("main").innerText()));
+ok("the portfolio question asks how they strengthened it for ONGIA", /strengthen my portfolio this year to benefit ONGIA/.test(await p.locator("main").innerText()));
+await p.locator("#save").click(); await p.waitForTimeout(800);
+ok("Save says plainly it's a draft, not sent", /Saved as a draft. Not sent yet./.test(await p.locator("#said").innerText()));
 await p.screenshot({ path: `${D}boardreview-self-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
-ok("sent: it says thank you and when the peer round comes", p.popups.some((m) => /can't be changed/.test(m)) && /Sent/.test(await p.locator("main").innerText()));
+text = await p.locator("main").innerText();
+ok("sent: a page that says Sent, it's in, and when the peer round comes", p.popups.some((m) => /can't be changed/.test(m)) && /✓/.test(text) && /Your self-review is in/.test(text) && /link to review your colleagues/.test(text), text.slice(0, 300));
+await p.screenshot({ path: `${D}boardreview-sent-phone.png`, fullPage: true });
+await p.locator("a", { hasText: "Back to your review" }).click(); await p.waitForTimeout(1000);
+ok("…and back on the list it reads Sent ✓", /Sent ✓/.test(await p.locator(".row", { hasText: "Your self-review" }).innerText()));
 ok("no page errors (VP's self-review)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 
@@ -134,7 +142,9 @@ ok("sending with questions unanswered says which", /Answer "Beyond meetings"/.te
 for (const q of ["beyond", "voice", "decide", "trust", "ambassador", "grow"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 await p.screenshot({ path: `${D}boardreview-peer-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
-ok("sent: back on the list as Sent, the draft gone", /Sent/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ongia-rv-draft:")))));
+ok("sent: a page that says the review of the colleague is in", /Your review of Jacqulyn Taylor is in/.test(await p.locator("main").innerText()));
+await p.locator("a", { hasText: "Back to your review" }).click(); await p.waitForTimeout(1000);
+ok("…back on the list as Sent ✓, the draft gone", /Sent ✓/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ongia-rv-draft:")))));
 ok("no page errors (peer)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 
