@@ -45,6 +45,8 @@ export const QUESTIONS = {
   presidentComments: [{ id: "strength", text: "What are the president's main strengths?" }, { id: "improve", text: "How could the president improve?" }],
   self: [
     { id: "delivered", text: "What did I deliver this year? Three examples." },
+    // Andrew, 28 Nov 2026: what each director did toward the board's three pillars for 2026.
+    { id: "goals", text: "What did I do to help ONGIA reach its 2026 goals? For each of the three pillars, list what I did: (1) Legitimize ONGIA as the \"Go-To Centre\"; (2) Growth & Gaps; (3) Website: enhance with material publications." },
     { id: "grow", text: "How did I help ONGIA grow this year? Give examples: new partners, agencies, presenters, members or opportunities." },
     { id: "portfolio", text: "How did I strengthen my portfolio this year to benefit ONGIA? Give examples of how I grew or improved it." },
     { id: "short", text: "Where did I fall short, and why?" },
@@ -135,6 +137,10 @@ export function freshWording(c) {
     if (Array.isArray(qs) && Array.isArray(now)) qs.forEach((q) => { const n = now.find((x) => x.id === q.id); if (n) Object.assign(q, n.title ? { title: n.title } : {}, { text: n.text }); });
     else if (qs?.id && now?.id === qs.id) Object.assign(qs, { text: now.text }, now.title ? { title: now.title } : {});
   }
+  // A written self-review question added since it opened joins too (never a rated one: those who sent already
+  // couldn't answer it).
+  const have = new Map(c.questions.self.map((q) => [q.id, q]));
+  c.questions.self = [...QUESTIONS.self.map((q) => have.get(q.id) ?? { ...q }), ...c.questions.self.filter((q) => !QUESTIONS.self.some((n) => n.id === q.id))];
   return c;
 }
 export const getCycle = async (id) => freshWording(await getMeta(`review:cycle:${id}`));
