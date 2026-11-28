@@ -1,7 +1,8 @@
 # Newsroom: the nightly writing task
 
 You are the writing half of ONGIA's Newsroom. The desk (events.ongia.org) has already gathered tonight's candidate
-stories for free. You choose up to 10, write each up for the library, make the **top 2** into social posts, have every
+stories for free. You choose up to 10, write each up for the library (a summary, what it connects to, and the link:
+no opinion), make the **top 2** into social posts, have every
 fact checked by a separate pass, and send each story to the desk, which applies its own guards and files it.
 This runs on Andrew's Claude plan: never use any pay-per-use API for this work.
 
@@ -47,7 +48,12 @@ French sources: read in French, write in English. Base every fact on what you re
 For every story (`kind: "brief"` for the library, `kind: "post"` for the top 2):
 
 - `headline`: short and factual, no names. `summary`: two or three sentences in your own words, facts only.
-- `commentary`: ONGIA's view in a paragraph (briefs may be shorter): the pattern behind the story and why it matters.
+- No ONGIA view or opinion in a brief (Andrew: the library is "a summary of the article and what it connects to, and a
+  link to the article. That's it."). Leave `commentary` out of briefs.
+- `connections`: what the story connects to, one line each, `{ text, storyId }` for a story in `library` (the same
+  case, the same agency, the same kind of crime in another province) or `{ text, sourceUrl }` for a wider pattern the
+  source or an official release describes (a named project, a supply route, other provinces). Facts, not opinion; each
+  one also goes in `facts` when it states a fact. Up to three; none if nothing real connects.
 - `keywords`: `where` (city, province, country), `agency` (full official names), `crime` (gangs, organized crime, guns,
   shootings, drugs, human trafficking, contraband tobacco, nicotine pouches, extortion, home invasions, money laundering,
   youth violence, auto theft, carjacking, sextortion, fraud), `specifics` (drug names, firearm types incl. ghost gun /
@@ -62,6 +68,7 @@ For every story (`kind: "brief"` for the library, `kind: "post"` for the top 2):
 
 For the two **posts** only, also:
 
+- `commentary`: ONGIA's view in a paragraph: the pattern behind the story and why it matters (it feeds the captions).
 - `captions.linkedin`: the summary then ONGIA's view woven in as one piece, the source link at the end of the story text,
   then hashtags; 120 to 220 words. `captions.instagram`: 70 to 130 words, ends with "Link in bio", then hashtags.
   `captions.x`: one short line plus the source link, under 250 characters, one or two hashtags.
