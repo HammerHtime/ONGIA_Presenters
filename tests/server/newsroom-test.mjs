@@ -1,7 +1,7 @@
 // The Newsroom (spec 28 Nov 2026 and Andrew's changes that day): duplicates collapse to one, a covered story is skipped,
 // a youth or victim named in a source never reaches a draft, a number without a checked source is refused, the law only
 // from a government page, one post per story (a later step joins the case thread, only on a sure match), the Rising
-// flag, search as you type, and a whole sample night with Claude stood in for. The names below are made up.
+// flag, search as you type, and a night: gathered free, stories submitted by the writing task and guarded here. The names below are made up.
 const REPO = new URL("../../", import.meta.url).pathname;
 process.env.ADMIN_KEY = "testkey";
 delete process.env.ANTHROPIC_API_KEY;
@@ -103,109 +103,81 @@ ok("accents and case never matter ('MONTREAL')", G.searchStories(S, "MONTREAL").
 ok("quotes match an exact phrase", G.searchStories(S, '"home invasion"').map((s) => s.id).join() === "c" && G.searchStories(S, '"invasion home"').length === 0);
 ok("best match first: a headline beats the commentary", G.searchStories(S, "peel").map((s) => s.id).join() === "a,c");
 
-console.log("— a whole sample night, Claude stood in for");
-// The stand-in answers each step by the tool it is asked to call, and records what it was sent.
-const sent = [], drafts = {};
-const youth = "Riley Fontaine";      // made up: the source names a young person
-const client = { beta: { messages: { create: async (req) => {
-  const name = req.tools.at(-1).name;
-  sent.push({ name, req });
-  const reply = (input) => ({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name, input }], usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: { web_search_requests: name === "report_items" ? 2 : 0 } } });
-  const body = JSON.stringify(req.messages);
-  if (name === "report_items") return reply({ items: [{ title: "Peel Regional Police seize three handguns, one 3D-printed, in Brampton", url: "https://www.peelpolice.ca/news/123", outlet: "Peel Regional Police", published: "2026-11-27", snippet: "Two adults charged.", official: true }, { title: "A release on an outlet's site", url: "https://www.cbc.ca/not-official", outlet: "CBC", published: "", snippet: "", official: true }] });
-  if (name === "choose") {
-    const items = body.split("\\n").filter((l) => /^\d+\. /.test(l));
-    const n = (re) => items.findIndex((l) => re.test(l)) + 1;
-    return reply({ picks: [
-      { n: n(/handguns/), type: "guns", why: "ghost guns in the GTA", goodNews: false, bigPicture: true, significant: true, agency: "Peel Regional Police", city: "Brampton", province: "ON", project: "", details: ["handguns"] },
-      { n: n(/shooting/), type: "youth", why: "youth with guns", goodNews: false, bigPicture: false, significant: false, agency: "Winnipeg Police Service", city: "Winnipeg", province: "MB", project: "", details: [] },
-    ], updates: [], skipped: [{ n: n(/budget/), why: "off subject" }] });
-  }
-  if (name === "submit_draft") {
-    const youthStory = /downtown shooting/.test(body);
-    const url = body.match(/Source: [^\n]*?(https:\/\/\S+?)(\\n|\s)/)?.[1];
-    const caption = youthStory ? `Police say ${youth}, 15, was charged after the shooting.` : "Peel police found three handguns, one of them 3D-printed, in a Brampton home. Two adults are charged. Printed guns have no serial number to trace. #ONGIA #GhostGuns #Peel";
-    const d = { headline: youthStory ? "Two youths charged after shooting" : "Three handguns, one 3D-printed, found in Brampton", summary: "Police seized three handguns. 2 adults charged.", commentary: "Printed guns have no serial number.", captions: { linkedin: caption, instagram: caption, x: caption },
-      image: { kicker: "SEIZURE · BRAMPTON, ON", headline: "Three handguns, one 3D-printed", figures: [{ value: "3", label: "handguns" }, { value: "2", label: "charged" }], view: "Printed guns have no serial number.", source: "Peel Regional Police news release" },
-      keywords: { where: ["Brampton", "Ontario", "Canada"], agency: ["Peel Regional Police"], crime: ["guns"], specifics: ["ghost gun"], outcome: ["seizure", "charges"], people: ["adult"] }, hashtags: ["#ONGIA"],
-      facts: [{ id: "f1", statement: "Police seized three handguns, 3 in total, one 3D-printed", kind: "number", sourceName: "Peel Regional Police", sourceUrl: "https://www.peelpolice.ca/news/123" }, { id: "f2", statement: "2 adults were charged", kind: "charge", sourceName: "Peel Regional Police", sourceUrl: "https://www.peelpolice.ca/news/123" }],
-      comparisons: [], namesInSources: youthStory ? [youth] : [], photo: { url: "", description: "" }, andrewComment: /a comment from Andrew Hammond/.test(body) ? "Why are the guns getting harder to trace?\n\nI see it in every province. #ONGIA" : "" };
-    drafts[url] = d;
-    return reply(d);
-  }
-  if (name === "submit_check") {
-    const d = drafts[body.match(/The story's source: (\S+?)\\n/)?.[1]];
-    return reply({ facts: d.facts.map((f) => ({ id: f.id, verdict: "confirmed", corrected: "", sourceUrl: f.sourceUrl, note: "" })), captions: d.captions, image: d.image, headline: d.headline, summary: d.summary, commentary: d.commentary, andrewComment: d.andrewComment });
-  }
-  if (name === "submit_edit") {
-    const d = Object.values(drafts).find((x) => body.includes(`HEADLINE: ${x.headline}`));
-    return reply({ captions: d.captions, view: d.image.view, headline: d.headline, summary: d.summary, commentary: d.commentary, andrewComment: /none; return/.test(body) ? "" : d.andrewComment });
-  }
-  if (name === "submit_repair") {
-    // Stubborn on purpose: hands the text back unchanged, so the youth story stays refused after its one repair.
-    const d = Object.values(drafts).find((x) => body.includes(`HEADLINE: ${x.headline}`));
-    return reply({ captions: d.captions, image: d.image, headline: d.headline, summary: d.summary, commentary: d.commentary, andrewComment: "" });
-  }
-  throw new Error(`unexpected tool ${name}`);
-} } } };
-// The feeds: CBSA has the Brampton story too (a duplicate across outlets), plus a shooting and an off-subject item.
+console.log("— a night: gathered here for free");
 const atom = (entries) => `<?xml version="1.0"?><feed>${entries.map((e) => `<entry><title>${e.t}</title><link href="${e.u}"/><updated>${e.d}</updated><summary>${e.s ?? ""}</summary></entry>`).join("")}</feed>`;
-const fetchFn = async (url) => {
-  const body = /gc\/news/.test(url) ? atom([{ t: "Three handguns including a 3D-printed gun seized in Brampton, Peel police say", u: "https://www.cbc.ca/news/brampton-guns", d: "2026-11-27T20:00:00Z" }, { t: "Two youths charged after downtown shooting in Winnipeg", u: "https://www.winnipeg.ca/police/news/shooting", d: "2026-11-27T21:00:00Z" }, { t: "Agency budget announced for gun buyback offices", u: "https://www.canada.ca/budget", d: "2026-11-27T21:00:00Z" }])
-    : "<rss><channel></channel></rss>";
-  return new Response(body, { status: 200, headers: { "content-type": "application/xml" } });
-};
-await N.saveSettings({ sources: { feeds: [{ name: "Test feed", agency: "Test Agency", kind: "atom", official: true, url: "https://api.io.canada.ca/io-server/gc/news/en/v2?dept=x" }], officialSites: [{ name: "Peel", agency: "Peel Regional Police", province: "ON", domain: "peelpolice.ca" }, { name: "Winnipeg", agency: "Winnipeg Police Service", province: "MB", domain: "winnipeg.ca" }], newsQueries: ["gang shooting"] } }, "test");
-const log = await N.runNewsroom({ mode: "sample", client, fetchFn, now: new Date("2026-11-28T07:05:00Z"), by: "test" });
-ok("the night ran without errors", !log.errors.length, JSON.stringify(log.errors));
-ok("the official web search keeps only official sites (an outlet's page dropped)", !log.found.some((f) => /not-official/.test(f.url)));
-ok("the same Brampton story from the feed and the search is one item, the official one kept", log.skipped.some((s) => /same story/.test(s.why) && /cbc/.test(s.url)) && log.picked.some((p) => /peelpolice/.test(p.url)), JSON.stringify(log.skipped));
-ok("the off-subject item is skipped with Claude's reason", log.skipped.some((s) => /budget/i.test(s.title) && s.why === "off subject"));
-ok("the story whose source names a youth is refused after one repair, and the log says where", log.refused.length === 1 && /names a person \(in: the LinkedIn caption, the Instagram caption, the X caption\).*after one repair/.test(log.refused[0].why.join(" ")), JSON.stringify(log.refused));
-ok("…and the log itself never carries the name", !JSON.stringify(await getMeta(`news:night:${log.id}`)).includes("Riley"));
-ok("…so the made-up youth's name is in no saved story", !JSON.stringify(await Promise.all(log.stories.map(N.getStory))).includes("Riley"));
-ok("one story written up", log.picked.length === 1 && log.stories.length === 1, JSON.stringify(log.picked));
-const story = await N.getStory(log.stories[0]);
-ok("it is in the library as a sample, with keywords, facts each checked, and the source release", story.mode === "sample" && story.keywords.agency[0] === "Peel Regional Police" && story.facts.every((f) => f.verdict === "confirmed") && story.source.official, JSON.stringify(story).slice(0, 300));
-ok("its captions carry no header or label", !/(Summary|The ONGIA Lens|Why it matters)\s*:/i.test(Object.values(story.captions).join(" ")));
-ok("Andrew's comment is on the one significant story only", !!story.andrewComment && sent.filter((s) => s.name === "submit_draft").filter((s) => /a comment from Andrew Hammond/.test(JSON.stringify(s.req.messages))).length === 1);
-const png = await N.getImage(story.imageKey);
-ok("the post image was made: a PNG", png && png.subarray(1, 4).toString() === "PNG");
-const idx = await N.getIndex();
-ok("the library list has it, newest first", idx[0]?.id === story.id && idx[0].mode === "sample");
-ok("a sample night marks nothing covered and leaves the next run's window alone", ((await getMeta("news:covered")) ?? []).length === 0 && !(await getMeta("newsroom:lastok")));
-ok("the night's cost is counted", log.usage.calls >= 6 && log.usage.usd > 0 && log.usage.searches === 2, JSON.stringify(log.usage));
-const draftReq = sent.find((s) => s.name === "submit_draft").req;
-ok("the writer gets web fetch and search, the submit tool is strict, fallbacks on", draftReq.tools.some((t) => t.type === "web_fetch_20260209") && draftReq.tools.at(-1).strict === true && draftReq.fallbacks === "default" && draftReq.model === "claude-opus-5-5");
-ok("the checker is a separate request", sent.filter((s) => s.name === "submit_check").length === 2);
+const nightNow = new Date("2026-11-28T07:05:00Z");
+const fetchFn = async (url) => new Response(/gc\/news|feed/.test(url) ? atom([
+  { t: "Peel Regional Police seize three handguns, one 3D-printed, in Brampton", u: "https://www.peelpolice.ca/news/123", d: "2026-11-27T20:00:00Z" },
+  { t: "Three handguns including a 3D-printed gun seized in Brampton, Peel police say", u: "https://www.cbc.ca/news/brampton-guns", d: "2026-11-27T20:30:00Z" },
+  { t: "CBSA seizes contraband cigarettes at Lacolle", u: "https://www.canada.ca/en/cbsa/news/lacolle", d: "2026-11-27T21:00:00Z" },
+  { t: "Agency budget announced", u: "https://www.canada.ca/budget", d: "2026-11-27T21:00:00Z" }]) : "<rss><channel></channel></rss>");
+await N.saveSettings({ sources: { feeds: [{ name: "Test feed", agency: "Test Agency", kind: "atom", official: true, url: "https://api.io.canada.ca/feed" }], officialSites: [{ name: "Peel", agency: "Peel Regional Police", province: "ON", domain: "peelpolice.ca" }, { name: "Winnipeg", agency: "Winnipeg Police Service", province: "MB", domain: "winnipeg.ca" }], newsQueries: ["gang shooting"] } }, "test");
+const q = await N.gatherNight({ mode: "sample", fetchFn, now: nightNow });
+ok("defaults: up to 10 stories a night, 2 of them posts", q.settings.perNight.articles === 10 && q.settings.perNight.posts === 2);
+ok("the night is gathered: the same Brampton story from two outlets is one item, off-subject left out", q.items.filter((i) => /Brampton/.test(i.title)).length === 1 && q.items.some((i) => /Lacolle/.test(i.title)) && !q.items.some((i) => /budget/i.test(i.title)), JSON.stringify(q.items.map((i) => i.title)));
+const brief = await N.queueBrief("latest");
+ok("the writing task gets the queue, the story types and the government domains", brief.queue.id === q.id && brief.types.guns === "Guns & gangs" && brief.governmentDomains.includes("canada.ca"));
 
-console.log("— live night: one post per story");
-await putMeta("news:story:s1", { id: "s1", night: "2026-11-12", mode: "live", city: "Brampton", province: "ON", headline: "Two arrested after Brampton traffic stop", type: "guns", caseKey: { project: "Project Mantis", agency: "Peel Regional Police", details: ["handguns"] }, keywords: { agency: ["Peel Regional Police"] }, thread: [] });
-await N.saveToIndex([await getMeta("news:story:s1")]);
-const client2 = { beta: { messages: { create: async (req) => {
-  const name = req.tools.at(-1).name;
-  const reply = (input) => ({ type: "message", role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name, input }], usage: { input_tokens: 10, output_tokens: 10 } });
-  if (name === "report_items") return reply({ items: [{ title: "Charges laid in Project Mantis", url: "https://www.peelpolice.ca/news/200", outlet: "Peel", published: "", snippet: "", official: true }, { title: "Peel police make arrests in Brampton", url: "https://www.peelpolice.ca/news/201", outlet: "Peel", published: "", snippet: "", official: true }] });
-  if (name === "choose") return reply({ picks: [], skipped: [], updates: [
-    { n: 1, storyId: "s1", step: "charges", why: "same project", agency: "Peel Regional Police", city: "Brampton", project: "Project Mantis", details: [] },
-    { n: 2, storyId: "s1", step: "arrests", why: "maybe the same", agency: "Peel Regional Police", city: "Brampton", project: "", details: [] }] });
-  throw new Error(name);
-} } } };
-const live = await N.runNewsroom({ mode: "live", client: client2, fetchFn: async () => new Response("<rss></rss>"), now: new Date("2026-11-29T07:05:00Z") });
-const s1 = await N.getStory("s1");
-ok("a sure follow-up joins the earlier story's thread, with no new post", s1.thread.length === 1 && s1.thread[0].step === "charges" && live.picked.length === 0, JSON.stringify(s1.thread));
-ok("an uncertain one is left unlinked and logged with the reason", live.updates.some((u) => !u.linked && /not certain enough/.test(u.why)), JSON.stringify(live.updates));
-ok("a live night records when it last finished, for tomorrow's window", (await getMeta("newsroom:lastok"))?.log === live.id);
-
-console.log("— the endpoint");
+console.log("— stories from the writing task, guarded here");
+const youth = "Riley Fontaine";      // made up
+const facts2 = [{ id: "f1", statement: "Police seized three handguns, 3 in all, one 3D-printed", kind: "number", sourceName: "Peel Regional Police", sourceUrl: "https://www.peelpolice.ca/news/123", verdict: "confirmed" }, { id: "f2", statement: "2 adults were charged", kind: "charge", sourceName: "Peel Regional Police", sourceUrl: "https://www.peelpolice.ca/news/123", verdict: "confirmed" }];
+const cap = "Peel police found three handguns, one of them 3D-printed, in a Brampton home. Two adults are charged. #ONGIA #GhostGuns";
+const post = { kind: "post", type: "guns", city: "Brampton", province: "ON", headline: "Three handguns, one 3D-printed, found in Brampton", summary: "Police seized three handguns. 2 adults charged.", commentary: "Printed guns have no serial number.",
+  captions: { linkedin: cap, instagram: cap + " Link in bio", x: "Three handguns, one 3D-printed, found in Brampton https://www.peelpolice.ca/news/123 #ONGIA" },
+  image: { kicker: "SEIZURE · BRAMPTON, ON", headline: "Three handguns, one 3D-printed", figures: [{ value: "3", label: "handguns" }, { value: "2", label: "charged" }], view: "Printed guns have no serial number.", source: "Peel Regional Police news release" },
+  source: { name: "Peel Regional Police", url: "https://www.peelpolice.ca/news/123", official: true }, facts: facts2, namesInSources: [youth],
+  keywords: { where: ["Brampton", "Ontario", "Canada"], agency: ["Peel Regional Police"], crime: ["guns"], specifics: ["ghost gun"], outcome: ["seizure", "charges"], people: ["adult"] },
+  andrewComment: "Why are the guns getting harder to trace?\n\n1. Printing is cheap.\n2. No serial number.\n\nSo what do we do? #ONGIA", why: "ghost guns" };
 const H = (email) => ({ "x-admin-key": issueSession({ email, name: email }), "content-type": "application/json" });
 const call = async (qs, init = {}, email = "president@ongia.ca") => endpoint(new Request(`http://x/api/newsroom${qs}`, { ...init, headers: H(email) }));
+const send = async (b) => { const r = await call(`?submit=${q.id}`, { method: "POST", body: JSON.stringify(b) }); return { status: r.status, ...(await r.json()) }; };
+const named = await send({ ...post, captions: { ...post.captions, linkedin: `Police say ${youth}, 15, was charged. ${cap}` } });
+ok("a post naming a made-up youth from its source is refused (422), saying where, never the name", named.status === 422 && named.refused.some((w) => /names a person \(in: the LinkedIn caption\)/.test(w)) && !JSON.stringify(named).includes("Riley"), JSON.stringify(named));
+ok("…and the night's log does not carry the name either", !JSON.stringify(await getMeta(`news:night:${q.id}`)).includes("Riley"));
+const okPost = await send(post);
+ok("fixed and sent again, the post is kept, with its image drawn", okPost.status === 200 && okPost.id && okPost.image, JSON.stringify(okPost));
+const story = await N.getStory(okPost.id);
+ok("it is in the library as a sample post, keywords, checked facts and the official release on it", story.mode === "sample" && story.kind === "post" && story.keywords.agency[0] === "Peel Regional Police" && story.facts.every((f) => f.verdict === "confirmed") && story.source.official);
+ok("the post image is a PNG", (await N.getImage(story.imageKey))?.subarray(1, 4).toString() === "PNG");
+ok("the earlier refusal of the same story is marked fixed", (await getMeta(`news:night:${q.id}`)).refused.every((r) => r.fixed));
+const sameSubject = await send({ ...post, headline: "Two rifles seized in Hamilton", image: { ...post.image, headline: "Two rifles seized" } });
+ok("a second post on the same subject is refused: the two posts must differ", sameSubject.status === 422 && sameSubject.refused.some((w) => /different subjects/.test(w)));
+const post2 = { ...post, type: "tobacco", headline: "Contraband cigarettes seized at Lacolle", source: { name: "CBSA", url: "https://www.canada.ca/en/cbsa/news/lacolle", official: true }, image: { ...post.image, headline: "Contraband cigarettes seized at Lacolle", kicker: "SEIZURE · LACOLLE, QC" }, andrewComment: "" };
+ok("a second post on another subject is kept", (await send(post2)).status === 200);
+const third = await send({ ...post, type: "trafficking", headline: "A third post", image: { ...post.image, headline: "A third" } });
+ok("a third post is refused: two a night", third.status === 422 && third.refused.some((w) => /already has 2 posts/.test(w)));
+const b = { kind: "brief", type: "drugs", city: "Winnipeg", province: "MB", headline: "Fentanyl seized in Winnipeg traffic stop", summary: "Police seized fentanyl and 2 adults were charged.", commentary: "", source: { name: "Winnipeg Police Service", url: "https://www.winnipeg.ca/police/news/1", official: true }, facts: [{ ...facts2[1], sourceUrl: "https://www.winnipeg.ca/police/news/1" }, { id: "f3", statement: "Fentanyl was seized in Winnipeg", kind: "place", sourceName: "WPS", sourceUrl: "https://www.winnipeg.ca/police/news/1", verdict: "confirmed" }], keywords: { where: ["Winnipeg"], agency: ["Winnipeg Police Service"], crime: ["drugs"], specifics: ["fentanyl"], outcome: ["charges"], people: ["adult"] } };
+const okBrief = await send(b);
+ok("a brief (library only) is kept without captions or an image", okBrief.status === 200 && !okBrief.image && (await N.getStory(okBrief.id)).kind === "brief");
+ok("a brief with a Google News link as its source is refused", (await send({ ...b, headline: "Another brief", source: { name: "x", url: "https://news.google.com/rss/articles/CBMi" } })).refused?.some((w) => /Google News/.test(w)));
+ok("a brief with placeholder text is refused", (await send({ ...b, headline: "HOLD: source not verified" })).refused?.some((w) => /placeholder/.test(w)));
+ok("a brief with an unsourced figure is refused", (await send({ ...b, headline: "Brief three", summary: "Police seized 40 kg of fentanyl." })).refused?.some((w) => /40/.test(w)));
+const idx = await N.getIndex();
+ok("the library list shows posts and briefs, newest first", idx.some((x) => x.kind === "brief" && x.posted === "brief") && idx.filter((x) => x.kind === "post").length === 2);
+
+console.log("— the end of the night, and one post per story");
+await putMeta("news:story:s1", { id: "s1", night: "2026-11-12", mode: "live", kind: "post", city: "Brampton", province: "ON", headline: "Two arrested after Brampton traffic stop", type: "guns", caseKey: { project: "Project Mantis", agency: "Peel Regional Police", details: ["handguns"] }, keywords: { agency: ["Peel Regional Police"] }, thread: [] });
+await N.saveToIndex([await getMeta("news:story:s1")]);
+const lq = await N.gatherNight({ mode: "live", fetchFn: async () => new Response("<rss></rss>"), now: new Date("2026-11-29T07:05:00Z") });
+const fin = await call(`?finish=${lq.id}`, { method: "POST", body: JSON.stringify({ skipped: [{ title: "Agency budget", url: "https://www.canada.ca/budget", why: "off subject" }], updates: [
+  { storyId: "s1", step: "charges", title: "Charges laid in Project Mantis", url: "https://www.peelpolice.ca/news/200", agency: "Peel Regional Police", city: "Brampton", project: "Project Mantis", details: [] },
+  { storyId: "s1", step: "arrests", title: "Peel police make arrests in Brampton", url: "https://www.peelpolice.ca/news/201", agency: "Peel Regional Police", city: "Brampton", project: "", details: [] }] }) });
+const s1 = await N.getStory("s1"), ln = await N.getNight(lq.id);
+ok("a sure follow-up joins the earlier story's thread, with no new post", fin.status === 200 && s1.thread.length === 1 && s1.thread[0].step === "charges", JSON.stringify(s1.thread));
+ok("an uncertain one is left unlinked and logged with the reason", ln.updates.some((u) => !u.linked && /not certain enough/.test(u.why)));
+ok("skipped stories and their reasons are in the night's log; the night is done", ln.skipped.some((x) => x.why === "off subject") && ln.state === "done" && ln.finishedAt);
+ok("a live night records when it finished, for tomorrow's window", (await getMeta("newsroom:lastok"))?.log === lq.id);
+await call(`?finish=${q.id}`, { method: "POST", body: "{}" });
+ok("a sample night marks nothing covered", ((await getMeta("news:covered")) ?? []).every((c) => !q.items.some((i) => G.canonUrl(i.url) === c.url)));
+
+console.log("— the endpoint");
 ok("another board member (even the VP) is turned away", (await call("", {}, "vp_operations@ongia.ca")).status === 403);
 const home = await (await call("")).json();
-ok("the president sees the settings (off by default), the sources and the nights", home.settings.on === false && home.sources.officialSites.length === 2 && home.nights.length >= 2, JSON.stringify(home).slice(0, 200));
-const put = await (await call("", { method: "PUT", body: JSON.stringify({ perNight: { min: 0, max: 99 }, on: true }) })).json();
-ok("stories a night are kept between 1 and 12", put.settings.perNight.min === 1 && put.settings.perNight.max === 12);
-await call("", { method: "PUT", body: JSON.stringify({ on: false, perNight: { min: 5, max: 8 } }) });
+ok("the president sees the settings (off by default), the sources and the nights, with posts counted", home.settings.on === false && home.sources.officialSites.length === 2 && home.nights.some((n) => n.id === q.id && n.posts === 2 && n.picked === 3), JSON.stringify(home.nights).slice(0, 300));
+const put = await (await call("", { method: "PUT", body: JSON.stringify({ perNight: { articles: 99, posts: 9 }, on: true }) })).json();
+ok("stories a night are kept to 15 at most, posts to 4", put.settings.perNight.articles === 15 && put.settings.perNight.posts === 4);
+await call("", { method: "PUT", body: JSON.stringify({ on: false, perNight: { articles: 10, posts: 2 } }) });
+ok("the queue is there for the writing task", (await call("?queue=latest")).status === 200);
 const kw = await (await call(`?story=${story.id}`, { method: "PUT", body: JSON.stringify({ keywords: { specifics: ["ghost gun", "3D-printed", "ghost gun"] } }) })).json();
 ok("Andrew's keyword edit is saved (no repeats) and reaches the library list", kw.story.keywords.specifics.join() === "ghost gun,3D-printed" && (await N.getIndex()).find((s) => s.id === story.id).keywords.specifics.length === 2);
 const xl = await call("?xlsx=1", { method: "POST", body: JSON.stringify({ ids: [story.id] }) });
@@ -223,52 +195,19 @@ ok("a French release on the subjects is kept, a road closure is not", fr.items.l
 ok("'fr:' searches Google News in French, the rest in English", asked.some((u) => /hl=fr-CA/.test(u) && /gang%20de%20rue/.test(u)) && asked.some((u) => /hl=en-CA/.test(u) && /extortion/.test(u)));
 ok("the four added subjects are searched by default", ["extortion", "auto theft", "money laundering", "sextortion"].every((t) => N.TOPICS.some((x) => x.includes(t))));
 
-console.log("— one repair: a name taken out saves the story");
+console.log("— re-check and clear the samples");
 {
-  const fx = { beta: { messages: { create: async (req) => {
-    const name = req.tools.at(-1).name, body = JSON.stringify(req.messages);
-    const rp = (input) => ({ type: "message", role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name, input }], usage: { input_tokens: 1, output_tokens: 1 } });
-    const cap = "A spokesperson, Morgan Ellery, said 2 inmates were charged. #ONGIA";      // made up
-    const fixedCap = "A spokesperson said 2 inmates were charged. #ONGIA";
-    const im = { kicker: "SEIZURE · KINGSTON, ON", headline: "Contraband seized at a prison", figures: [], view: "Prison contraband is a business.", source: "CSC news release" };
-    const f = [{ id: "f1", statement: "2 inmates were charged", kind: "charge", sourceName: "CSC", sourceUrl: "https://www.canada.ca/en/csc/news/1" }, { id: "f2", statement: "Contraband was seized at the Kingston institution", kind: "place", sourceName: "CSC", sourceUrl: "https://www.canada.ca/en/csc/news/1" }];
-    if (name === "report_items") return rp({ items: [{ title: "Contraband seized at Kingston prison", url: "https://www.canada.ca/en/csc/news/1", outlet: "CSC", published: "", snippet: "", official: true }] });
-    if (name === "choose") return rp({ picks: [{ n: 1, type: "drugs", why: "prison contraband", goodNews: false, bigPicture: false, significant: false, agency: "CSC", city: "Kingston", province: "ON", project: "", details: [] }], updates: [], skipped: [] });
-    if (name === "submit_draft") return rp({ sourceName: "Correctional Service Canada", sourceUrl: "https://www.canada.ca/en/csc/news/1", sourceOfficial: true, city: "Kingston", province: "ON", headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", captions: { linkedin: cap, instagram: cap, x: cap }, image: im, keywords: { where: ["Kingston"], agency: ["Correctional Service Canada"], crime: ["drugs"], specifics: [], outcome: ["charges"], people: ["adult"] }, hashtags: [], facts: f, comparisons: [], namesInSources: ["Morgan Ellery"], photo: { url: "", description: "" }, andrewComment: "" });
-    if (name === "submit_check") return rp({ facts: f.map((x) => ({ id: x.id, verdict: "confirmed", corrected: "", sourceUrl: x.sourceUrl, note: "" })), captions: { linkedin: cap, instagram: cap, x: cap }, image: im, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
-    if (name === "submit_edit") return rp({ captions: { linkedin: cap, instagram: cap, x: cap }, view: im.view, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
-    if (name === "submit_repair") return rp({ captions: { linkedin: fixedCap, instagram: fixedCap, x: fixedCap }, image: im, headline: "Contraband seized at a Kingston prison", summary: "2 inmates were charged.", commentary: "Prison contraband is a business.", andrewComment: "" });
-    throw new Error(name);
-  } } } };
-  await N.saveSettings({ sources: { feeds: [], officialSites: [{ name: "Government of Canada", agency: "", province: "", domain: "canada.ca" }], newsQueries: [] } }, "test");
-  const r = await N.runNewsroom({ mode: "sample", client: fx, fetchFn: async () => new Response("<rss></rss>"), now: new Date("2026-11-30T07:05:00Z") });
-  const st = r.stories[0] && await N.getStory(r.stories[0]);
-  ok("the name is taken out and the story is kept", r.refused.length === 0 && st && !JSON.stringify(st).includes("Ellery") && /A spokesperson said/.test(st.captions.linkedin), JSON.stringify(r.refused));
-  ok("the story records the release it was written from, and its city", st?.source.url === "https://www.canada.ca/en/csc/news/1" && st.source.official && st.city === "Kingston");
-}
-
-console.log("— an option the API turns down doesn't lose the night");
-const seen = [];
-const picky = { beta: { messages: { create: async (req) => {
-  seen.push(req);
-  if (req.fallbacks) throw Object.assign(new Error("fallbacks: not supported with this tool"), { status: 400 });
-  return { type: "message", role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name: req.tools.at(-1).name, input: { items: [] } }], usage: { input_tokens: 1, output_tokens: 1 } };
-} } } };
-const u = N.newUsage();
-const got = await N.ask({ client: picky, usage: u, system: "s", content: "c", submit: { name: "report_items", description: "d", schema: { type: "object" } } });
-ok("turned down once, it is sent again without the fallback or strict format, and the answer comes back", Array.isArray(got.items) && seen.length === 2 && !seen[1].fallbacks && seen[1].tools.every((t) => !("strict" in t)) && /without the fallback/.test(u.notes?.[0] ?? ""));
-
-{
-  const bad = { id: "20261128-badbadbad0", night: "2026-11-28", mode: "sample", type: "guns", city: "", province: "", headline: "HOLD: source not verified", summary: "", commentary: "", captions: { linkedin: "DO NOT PUBLISH", instagram: "", x: "" }, image: { kicker: "", headline: "", figures: [], view: "" }, source: { url: "https://news.google.com/rss/articles/x" }, facts: [], keywords: {} };
+  const bad = { id: "20261128-badbadbad0", night: "2026-11-28", mode: "sample", kind: "post", type: "guns", city: "", province: "", headline: "HOLD: source not verified", summary: "", commentary: "", captions: { linkedin: "DO NOT PUBLISH", instagram: "", x: "" }, image: { kicker: "", headline: "", figures: [], view: "" }, source: { url: "https://news.google.com/rss/articles/x" }, facts: [], keywords: {} };
   await N.putStory(bad); await N.saveToIndex([bad]);
   await putMeta("news:night:2026-11-28-sample-test", { id: "2026-11-28-sample-test", night: "2026-11-28", mode: "sample", stories: [bad.id], picked: [{ title: "x", storyId: bad.id }], refused: [] });
   const rc = await (await call("?recheck=1", { method: "POST" })).json();
   const nlog = await getMeta("news:night:2026-11-28-sample-test");
-  ok("re-check takes out a sample made before the guard, and its night's log says why", rc.removed.some((r) => r.id === bad.id) && !(await N.getStory(bad.id)) && !(await N.getIndex()).some((x) => x.id === bad.id) && nlog.refused.some((r) => /placeholder/.test(r.why.join(" ")) && /re-check/.test(r.why.join(" "))) && !nlog.picked.length, JSON.stringify(rc));
-  ok("…and keeps the sound ones", rc.kept >= 1);
+  ok("re-check takes out a sample made before the guard, and its night's log says why", rc.removed.some((r) => r.id === bad.id) && !(await N.getStory(bad.id)) && nlog.refused.some((r) => /placeholder/.test(r.why.join(" ")) && /re-check/.test(r.why.join(" "))) && !nlog.picked.length, JSON.stringify(rc));
+  ok("…and keeps the sound ones, briefs included", rc.kept >= 3, JSON.stringify(rc));
 }
 const before = (await N.getIndex()).length, samples = (await N.getIndex()).filter((x) => x.mode === "sample").length;
 const cl = await (await call("?samples=1", { method: "DELETE" })).json();
 ok("Clear samples takes the sample stories and their images out, and leaves live ones", cl.cleared === samples && (await N.getIndex()).length === before - samples && !(await N.getIndex()).some((x) => x.mode === "sample") && !(await N.getImage(story.imageKey)));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

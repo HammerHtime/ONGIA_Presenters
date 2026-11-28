@@ -99,3 +99,12 @@ welcome letter's *Who's had it* list. Every new screen, and any screen touched:
 `curl -H "x-admin-key: $KEY" "$SITE/api/attmail?kind=signature&png=1"` (or `&svg=1` for the original drawing).
 Use it only when Andrew asks for it on something, and on the presenter letters of appreciation, which he approved.
 Never commit it, attach it to a page, or send it anywhere else.
+
+## AI work runs on Andrew's Claude plan by default (Andrew, 28 Nov 2026)
+
+"That's exactly what I want and they should always be your default." Heavy reading and writing by Claude (the
+Newsroom's nightly write-ups, anything run every night or in bulk) runs as a scheduled Claude task on Andrew's
+subscription, not through the desk's pay-per-use API key. The desk does the free parts: gathering, the code guards,
+images, storage, email. Use the API key only for small, quick calls a person is waiting on in the desk, and say what
+it will cost before adding anything that calls it on a schedule. The Newsroom's nightly instructions are
+`newsroom/NIGHTLY.md`.

@@ -187,27 +187,26 @@ that someone else changed in the meantime keeps both changes (only the fields th
 
 ## Newsroom
 
-Briefing Room › More › **Newsroom** (the president only; `NEWSROOM_USERS` widens it). Each night it finds new Canadian
-stories on ONGIA's subjects, writes each up with ONGIA's view, checks every fact a second time, and draws the branded
-1080×1350 image from Andrew's template. It is **off** until Andrew switches it on in the Control room; **Run a sample**
-writes a whole night into the library marked *Sample*, sending nothing and marking nothing covered.
+Briefing Room › More › **Newsroom** (the president only; `NEWSROOM_USERS` widens it). Each night up to **10** Canadian
+stories on ONGIA's subjects go into the library, written up with ONGIA's view and keywords, and the **top 2**, on two
+different subjects, become social posts with the branded 1080×1350 image from Andrew's template. It is **off** until
+Andrew switches it on in the Control room.
 
-- **Sources** are in `netlify/functions/lib/newsroom-sources.json` (feeds read directly, police and agency sites searched
-  by Claude's web search limited to those sites, Google News searches); the Control room can override the list.
-- **One run**: gather (back to the last finished night) → same story from several outlets made one, anything covered
-  dropped (`lib/newsguard.mjs`) → Claude picks 5–8 → write → a separate fact-check (the law only from government pages)
-  → an edit pass with the humanizer's rules → code refuses any draft that names a person, carries a number no checked
-  source has, states the law unconfirmed, or has a photo not from an official release or that may show a person.
-- **One post per story**: a later step in a case already written up joins that story's thread, never a second post, and
-  only on a sure match (same project, or same agency, city and seizure); anything less is logged, not linked.
-- **Images** are drawn by satori and resvg (fonts in `public/assets/fonts/news`, SIL OFL) and served at
-  `/api/newsimg?id=…`, a public address Buffer can fetch. Photos from a release are used only for sites whose photo
-  terms are cleared (`photos: true`); none are yet.
-- **Schedule**: `newsroom-schedule` wakes at 06:00 and 07:00 UTC and goes on only at 2 a.m. Toronto, when switched on;
-  the run is `newsroom-run-background` (15 minutes). Each night's log (found, picked and why, skipped and why, refused
-  and why, errors, cost) is in the Control room.
-- **Not yet**: Buffer drafts and Ideas (needs `BUFFER_API_KEY`), the 7 a.m. email, confirmed @handles per agency, the
-  gaps on Trends.
+The work is split so nothing is billed by the word (see CLAUDE.md, "AI work runs on Andrew's Claude plan"):
+
+- **Gather** (the desk, free), 2 a.m. Toronto: `newsroom-schedule` → `newsroom-run-background` reads the feeds and
+  Google News (English and French) in `netlify/functions/lib/newsroom-sources.json`, makes the same story from several
+  outlets one, drops anything covered, and saves the night's queue.
+- **Write** (a scheduled Claude task on Andrew's plan) follows `newsroom/NIGHTLY.md`: chooses up to 10, reads each
+  source, writes briefs and the 2 posts, has a separate pass check every fact, applies the humanizer's rules, and sends
+  each story to `POST /api/newsroom?submit=<night>`.
+- **Guard and file** (the desk, free, `lib/newsguard.mjs`): refuses a story that names anyone, carries a number no
+  checked source has, states the law unconfirmed, is incomplete, has placeholder text or only a Google News link as its
+  source, or would make a third post or two posts on one subject; draws the post images (`/api/newsimg?id=…`, public
+  for Buffer); files the library.
+- **One post per story**: a later step in a case already written up joins that story's thread, only on a sure match.
+- **Not yet**: Buffer drafts and Ideas (through the Buffer connector, ONGIA's three channels only), the 7 a.m. email,
+  confirmed @handles per agency, the gaps on Trends.
 
 ## Tests
 

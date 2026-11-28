@@ -2,7 +2,7 @@ import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { getMeta, putMeta } from "./lib/store.mjs";
 import { siteOrigin } from "./lib/site.mjs";
 import { xlsx } from "./lib/xlsx.mjs";
-import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples } from "./lib/newsroom.mjs";
+import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples, queueBrief, submitStory, finishNight } from "./lib/newsroom.mjs";
 import { typeOf } from "./lib/newsimage.mjs";
 
 /**
@@ -14,7 +14,11 @@ import { typeOf } from "./lib/newsimage.mjs";
  *   GET  /api/newsroom?night=<id>         one night's log
  *   PUT  /api/newsroom                    { on, perNight, topics, sources } the Control room's settings
  *   PUT  /api/newsroom?story=<id>         { keywords } Andrew's keyword changes (new ones join the lists)
- *   POST /api/newsroom?run=1              { mode: "sample" | "live" } Run now (in the background)
+ *   POST /api/newsroom?gather=1           { mode: "sample" | "live", daysAgo } gather a night now (in the background, free)
+ * The writing task (a scheduled Claude task on Andrew's plan, newsroom/NIGHTLY.md) uses:
+ *   GET  /api/newsroom?queue=<id|latest>  the night's gathered stories, ONGIA's recent stories, the story types
+ *   POST /api/newsroom?submit=<id>        one story (kind "brief" or "post"); guarded; { id } or { refused: [...] }
+ *   POST /api/newsroom?finish=<id>        { skipped, updates, errors } the end of the night
  *   POST /api/newsroom?xlsx=1             { ids } the current results as an Excel file, keywords in their own columns
  *   DELETE /api/newsroom?samples=1        take every sample story out of the library (the nights' logs stay)
  *   POST /api/newsroom?recheck=1          today's guards applied to the sample stories; those that fail go, logged
@@ -33,9 +37,10 @@ export default async (req) => {
   if (req.method === "GET") {
     if (q.get("index")) return json({ stories: await getIndex() });
     if (q.get("story")) { const s = await getStory(q.get("story")); return s ? json({ story: s }) : fail("No such story.", 404); }
+    if (q.get("queue")) { const b = await queueBrief(q.get("queue")); return b ? json(b) : fail("No night gathered yet.", 404); }
     if (q.get("night")) { const n = await getNight(q.get("night")); return n ? json({ night: n }) : fail("No such night.", 404); }
     const set = await settings();
-    const nights = await Promise.all((await listNights(30)).map(async (id) => { const n = await getNight(id); return n && { id, night: n.night, mode: n.mode, by: n.by, startedAt: n.startedAt, finishedAt: n.finishedAt ?? null, picked: n.picked?.length ?? 0, found: n.found?.length ?? 0, refused: n.refused?.length ?? 0, errors: n.errors?.length ?? 0, usd: n.usage?.usd ?? 0 }; }));
+    const nights = await Promise.all((await listNights(30)).map(async (id) => { const n = await getNight(id); return n && { id, night: n.night, mode: n.mode, by: n.by, state: n.state ?? (n.finishedAt ? "done" : "running"), startedAt: n.startedAt, finishedAt: n.finishedAt ?? null, picked: n.picked?.length ?? 0, posts: (n.picked ?? []).filter((p) => p.kind === "post").length, found: n.found?.length ?? 0, refused: (n.refused ?? []).filter((r) => !r.fixed).length, errors: n.errors?.length ?? 0, usd: n.usage?.usd ?? 0 }; }));
     return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running(), samples: (await getIndex()).filter((s) => s.mode === "sample").length });
   }
 
@@ -58,7 +63,16 @@ export default async (req) => {
     return json({ settings: await saveSettings(patch, by) });
   }
 
-  if (req.method === "POST" && q.get("run")) {
+  if (req.method === "POST" && q.get("submit")) {
+    const r = await submitStory(q.get("submit"), await req.json().catch(() => ({})));
+    return r.error ? fail(r.error, 404) : json(r, r.refused ? 422 : 200);
+  }
+  if (req.method === "POST" && q.get("finish")) {
+    const r = await finishNight(q.get("finish"), await req.json().catch(() => ({})));
+    return r.error ? fail(r.error, 404) : json({ ok: true, picked: r.night.picked.length, refused: r.night.refused.filter((x) => !x.fixed).length });
+  }
+
+  if (req.method === "POST" && (q.get("gather") || q.get("run"))) {
     const body = await req.json().catch(() => ({}));
     const mode = body.mode === "live" ? "live" : "sample";
     const r = await running();
