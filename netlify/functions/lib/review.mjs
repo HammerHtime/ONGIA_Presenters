@@ -23,7 +23,7 @@ export const SCALE = { 5: "Outstanding: a model for the board", 4: "Strong: does
 /** The questions, kept on each cycle when it opens so a later year can change the wording without rewriting old reports. */
 export const QUESTIONS = {
   director: [
-    { id: "prep", title: "Prepared", text: "Attends meetings, or sends regrets ahead, and comes having read the material." },
+    { id: "prep", title: "Prepared and engaged", text: "On time for meetings (camera on when virtual), has read the materials beforehand, and stays attentive and engaged." },
     { id: "follow", title: "Follows through", text: "Does what they say they'll do, on time." },
     { id: "beyond", title: "Beyond meetings", text: "Helps with events, training or committee work between meetings." },
     { id: "voice", title: "Speaks up and listens", text: "Asks useful questions, raises a different view, and respects others'." },
@@ -46,7 +46,7 @@ export const QUESTIONS = {
   self: [
     { id: "delivered", text: "What did I deliver this year? Three examples." },
     { id: "grow", text: "How did I help ONGIA grow this year? Give examples: new partners, agencies, presenters, members or opportunities." },
-    { id: "portfolio", text: "How did my area of responsibility move forward?" },
+    { id: "portfolio", text: "How did I strengthen my portfolio this year to benefit ONGIA? Give examples of how I grew or improved it." },
     { id: "short", text: "Where did I fall short, and why?" },
     { id: "commit", text: "What will I commit to in the coming year?" },
     { id: "support", text: "How can the board or the president support me?" },
@@ -126,7 +126,18 @@ export function reviewWho(req) {
 }
 
 /* ---------- a cycle ---------- */
-export const getCycle = (id) => getMeta(`review:cycle:${id}`);
+// A cycle keeps the questions it opened with, but until it closes their wording follows the current list (Andrew,
+// 28 Nov 2026: reworded "Prepared" and the portfolio question). Same ids, same answers; a closed cycle stays as it ran.
+export function freshWording(c) {
+  if (!c?.questions || phaseOf(c) === "closed") return c;
+  for (const [group, qs] of Object.entries(c.questions)) {
+    const now = QUESTIONS[group];
+    if (Array.isArray(qs) && Array.isArray(now)) qs.forEach((q) => { const n = now.find((x) => x.id === q.id); if (n) Object.assign(q, n.title ? { title: n.title } : {}, { text: n.text }); });
+    else if (qs?.id && now?.id === qs.id) Object.assign(qs, { text: now.text }, now.title ? { title: now.title } : {});
+  }
+  return c;
+}
+export const getCycle = async (id) => freshWording(await getMeta(`review:cycle:${id}`));
 export const putCycle = (c) => putMeta(`review:cycle:${c.id}`, c);
 export async function listCycles() {
   const keys = await listMetaKeys("review:cycle:");

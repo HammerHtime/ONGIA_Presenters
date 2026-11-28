@@ -163,6 +163,7 @@ async function show() {
   if (a === "c" && id) {
     CYCLE = await api(`?cycle=${encodeURIComponent(id)}`);
     if (b === "self") return selfView(CYCLE);
+    if (b === "sent") return sentView(CYCLE, k);
     if (b === "peer" && k) return peerView(CYCLE, k);
     if (b === "board") return boardView(CYCLE);
     if (b === "report" && k) return reportView(CYCLE, k);
@@ -202,12 +203,12 @@ function cycleView(C) {
     const s = M.self;
     const peerOpen = C.phase === "peer";
     html += `<p class="cap">Your part</p><div class="card">
-      <div class="row"><span class="n"><b>Your self-review</b></span><span class="st ${s?.sentAt ? "ok" : C.phase === "scheduled" || C.phase === "closed" ? "mu" : "wt"}">${s?.sentAt ? `Sent ${fmt(s.sentAt)}` : s ? "Saved, not sent" : "Not started"}</span>
+      <div class="row"><span class="n"><b>Your self-review</b></span><span class="st ${s?.sentAt ? "ok" : C.phase === "scheduled" || C.phase === "closed" ? "mu" : "wt"}">${s?.sentAt ? `Sent ✓ ${fmt(s.sentAt)}` : s ? "Draft, not sent" : "Not started"}</span>
         ${C.phase === "scheduled" ? "<span></span>" : `<a class="mini ${s?.sentAt ? "" : "gold"}" href="#/c/${C.id}/self">${s?.sentAt ? "See it" : s ? "Finish" : "Start"}</a>`}</div>
       ${M.peers.map((p) => { const draft = store.get(draftKey(C.id, p.key));
-        return `<div class="row"><span class="n">${esc(p.name)}${p.president ? " <small>President · 12 questions</small>" : ""}</span><span class="st ${p.sent ? "ok" : draft ? "wt" : "mu"}">${p.sent ? "Sent" : draft ? "Saved here, not sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
+        return `<div class="row"><span class="n">${esc(p.name)}${p.president ? " <small>President · 12 questions</small>" : ""}</span><span class="st ${p.sent ? "ok" : draft ? "wt" : "mu"}">${p.sent ? "Sent ✓" : draft ? "Saved here, not sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
           ${p.sent || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/peer/${p.key}">${draft ? "Finish" : "Start"}</a>`}</div>`; }).join("")}
-      <div class="row"><span class="n"><b>The board as a whole</b> <small>3 questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
+      <div class="row"><span class="n"><b>The board as a whole</b> <small>3 questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent ✓" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
         ${M.board || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/board">Start</a>`}</div>
       ${M.released ? `<div class="row"><span class="n"><b>Your report</b></span><span class="st ok">Released</span><a class="mini gold" href="#/c/${C.id}/report/${M.released}">Read it</a></div>` : ""}
     </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the board questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
@@ -258,12 +259,27 @@ function selfView(C) {
   if (locked) { ROOT.querySelectorAll(".scale button").forEach((b) => (b.disabled = true)); return; }
   wireScale(ROOT, vals, C.scale);
   const body = (send) => ({ answers: Object.fromEntries([...ROOT.querySelectorAll("[data-a]")].map((t) => [t.dataset.a, t.value])), ratings: vals, send });
-  $("save").onclick = async () => { try { await api(`?cycle=${C.id}&self=1`, { method: "POST", body: body(false) }); $("said").textContent = "Saved."; } catch (x) { toast(x.message, true); } };
+  $("save").onclick = async () => { try { await api(`?cycle=${C.id}&self=1`, { method: "POST", body: body(false) }); $("said").textContent = "Saved as a draft. Not sent yet."; } catch (x) { toast(x.message, true); } };
   $("send").onclick = async () => {
     if (!confirm("Send your self-review? Once sent it can't be changed.")) return;
-    try { await api(`?cycle=${C.id}&self=1`, { method: "POST", body: body(true) }); toast(`Thank you. Your self-review is in.${C.phase === "self" ? ` On ${fmt(C.peerOpens)} you'll get a link to review your colleagues.` : ""}`); location.hash = `#/c/${C.id}`; }
+    try { await api(`?cycle=${C.id}&self=1`, { method: "POST", body: body(true) }); location.hash = `#/c/${C.id}/sent/self`; }
     catch (x) { toast(x.message, true); }
   };
+}
+
+// After Send, a page that says it went (Andrew, 28 Nov 2026: a director saved and sent her self-review and couldn't
+// tell it had worked). Built from the record the desk holds, so it only says "Sent" when the desk has it.
+function sentView(C, what) {
+  const M = C.mine; if (!M) throw new Error("You aren't in this review.");
+  const peer = M.peers.find((p) => p.key === what);
+  const done = what === "self" ? !!M.self?.sentAt : what === "board" ? !!M.board : !!peer?.sent;
+  const name = what === "self" ? "Your self-review" : what === "board" ? "Your review of the board" : `Your review of ${peer?.name ?? "your colleague"}`;
+  const next = what === "self" && C.phase === "self" ? `On ${fmt(C.peerOpens)} you'll get a link to review your colleagues.`
+    : (() => { const left = (C.phase === "peer" ? M.peers.filter((p) => !p.sent).length + (M.board ? 0 : 1) : 0); return left ? `${left} still to do.` : "That's everything from you for now."; })();
+  ROOT.innerHTML = `${back(`#/c/${C.id}`, "Your review")}<div class="card" style="text-align:center;padding:28px 18px">
+    ${done ? `<div style="font-size:40px;line-height:1;color:var(--done)" aria-hidden="true">✓</div><h2 style="margin:10px 0 4px">Sent</h2><p style="margin:0 0 6px">${esc(name)} is in. Thank you.</p><p class="hint" style="margin:0 0 16px">${esc(next)}</p>`
+      : `<h2 style="margin:0 0 6px">Not sent yet</h2><p class="hint" style="margin:0 0 16px">The desk doesn't have it. Go back and press Send again.</p>`}
+    <a class="btn gold" style="text-decoration:none" href="#/c/${C.id}">Back to your review</a></div>`;
 }
 
 async function peerView(C, k) {
@@ -292,7 +308,7 @@ async function peerView(C, k) {
     const missing = P.questions.find((q) => vals[q.id] === undefined);
     if (missing) { toast(`Answer "${missing.title}": a number, or — if you haven't had enough contact.`, true); return; }
     $("send").disabled = true;
-    try { await api(`?cycle=${C.id}&peer=${k}`, { method: "POST", body: { ratings: vals, comments: comments() } }); store.del(draftKey(C.id, k)); toast(`Sent. Thank you.`); location.hash = `#/c/${C.id}`; }
+    try { await api(`?cycle=${C.id}&peer=${k}`, { method: "POST", body: { ratings: vals, comments: comments() } }); store.del(draftKey(C.id, k)); location.hash = `#/c/${C.id}/sent/${k}`; }
     catch (x) { toast(x.message, true); $("send").disabled = false; }
   };
 }
@@ -307,7 +323,7 @@ function boardView(C) {
   $("send").onclick = async () => {
     const missing = C.questions.board.find((q) => vals[q.id] === undefined);
     if (missing) { toast(`Answer "${missing.title}".`, true); return; }
-    try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc").value } }); toast("Sent. Thank you."); location.hash = `#/c/${C.id}`; }
+    try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc").value } }); location.hash = `#/c/${C.id}/sent/board`; }
     catch (x) { toast(x.message, true); }
   };
 }

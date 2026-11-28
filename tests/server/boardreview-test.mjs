@@ -177,5 +177,14 @@ const om = M.openMessage(c, R.directorOf(c, E("d1")));
 ok("the opening email: self-review first, the date, the peer round, and that ratings are anonymous", /self-review/.test(om.text) && /about 15 minutes/.test(om.text) && /saved without your name/.test(om.text) && !/\n\n\n/.test(om.text) && om.subject === "Board review 2027: your self-review");
 ok("a first-year director's says they won't rate or be rated", /first year/.test(M.openMessage(c, d5).text));
 
+// Andrew, 28 Nov 2026: an open review picks up reworded questions; a closed one keeps what it ran with.
+{
+  const R = await import("../../netlify/functions/lib/review.mjs");
+  const old = (sel, clo) => ({ selfOpens: sel, peerOpens: sel, closes: clo, questions: { director: [{ id: "prep", title: "Prepared", text: "Attends meetings" }], self: [{ id: "portfolio", text: "How did my area of responsibility move forward?" }] } });
+  const open = R.freshWording(old("2020-01-01", "2999-01-01"));
+  ok("an open review takes the new wording, by question id", open.questions.director[0].title === "Prepared and engaged" && /camera on/.test(open.questions.director[0].text) && /strengthen my portfolio/.test(open.questions.self[0].text));
+  const closed = R.freshWording(old("2020-01-01", "2020-02-01"));
+  ok("a closed review keeps the wording it ran with", closed.questions.director[0].title === "Prepared");
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
