@@ -135,7 +135,26 @@ export const indexEntry = (s) => ({
   id: s.id, night: s.night, mode: s.mode, type: s.type, typeLabel: typeOf(s.type).label, city: s.city, province: s.province,
   kind: s.kind ?? "post", headline: s.headline, summary: s.summary, commentary: s.commentary, keywords: s.keywords, posted: s.kind === "brief" ? "brief" : s.buffer?.status ?? "none",
   thread: (s.thread ?? []).length, threadLatest: (s.thread ?? []).at(-1)?.step ?? "", image: !!s.imageKey,
+  url: s.source?.url ? canonUrl(s.source.url) : "", figures: (s.image?.figures ?? []).map((f) => f.value),
 });
+
+/**
+ * Is this the same story as one already written up? (Andrew, 29 Nov 2026: three posts on one CBSA release "would look
+ * bad on our part".) The same source page always is. For a post, so is a near-identical headline, or the same kind of
+ * story from the same agency with a key figure in common.
+ */
+export function sameStory(a, b, { post = false } = {}) {
+  const ua = a.url || (a.source?.url ? canonUrl(a.source.url) : ""), ub = b.url || (b.source?.url ? canonUrl(b.source.url) : "");
+  if (ua && ua === ub) return true;
+  if (likeness(a.headline, b.headline) >= (post ? 0.6 : 0.7)) return true;
+  if (!post || a.type !== b.type) return false;
+  const ag = (x) => new Set([...(x.keywords?.agency ?? []), x.caseKey?.agency].filter(Boolean).map((v) => fold(v).trim()));
+  const A = ag(a), B = ag(b);
+  if (![...A].some((v) => B.has(v))) return false;
+  const figs = (x) => new Set((x.figures ?? x.image?.figures?.map((f) => f.value) ?? []).map((v) => String(v).replace(/[^0-9.]/g, "")).filter((v) => v.length >= 2));
+  const FA = figs(a), FB = figs(b);
+  return [...FA].some((v) => FB.has(v));
+}
 export async function saveToIndex(stories) {
   const idx = await getIndex();
   const byId = new Map(idx.map((e) => [e.id, e]));
@@ -319,6 +338,16 @@ export async function submitStory(queueId, body) {
   if (kind === "post" && (night?.picked ?? []).filter((p) => p.kind === "post").length >= (q.settings?.perNight?.posts ?? 2)) why.push(`already has ${q.settings?.perNight?.posts ?? 2} posts tonight; send it as a brief`);
   if (kind === "post" && (night?.picked ?? []).some((p) => p.kind === "post" && p.type === s.type)) why.push("tonight's other post is on the same subject; the two posts must be on different subjects");
   if ((night?.picked ?? []).length >= (q.settings?.perNight?.articles ?? 10)) why.push(`already has ${q.settings?.perNight?.articles ?? 10} stories tonight`);
+  // Never the same story twice: against what is already in the library (live stories against live ones; a sample
+  // against samples and live), back 60 days. A new step in a known case goes under "updates", not as a new story.
+  {
+    const since = Date.now() - 60 * 86400000;
+    const pool = (await getIndex()).filter((e) => Date.parse(e.night) >= since && (s.mode === "sample" || e.mode !== "sample"));
+    const near = pool.filter((e) => !e.url && e.type === s.type);
+    const full = new Map((await Promise.all(near.map((e) => getStory(e.id)))).filter(Boolean).map((x) => [x.id, x]));
+    const twin = pool.find((e) => sameStory(s, full.get(e.id) ?? e, { post: kind === "post" && (e.kind ?? "post") === "post" }) || sameStory(s, full.get(e.id) ?? e));
+    if (twin) why.push(`already written up on ${longDate(twin.night)} ("${twin.headline}"): one story, one post. If this is a new step in that case, list it under updates; otherwise skip it`);
+  }
   const title = s.headline || "(no headline)";
   if (why.length) {
     if (night) { night.refused.push({ title, url: s.source.url, kind, why, at: new Date().toISOString() }); await putMeta(`news:night:${queueId}`, night); }

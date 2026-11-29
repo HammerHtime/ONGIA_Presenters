@@ -33,7 +33,9 @@ Pick the **top 2 for posts** (`settings.perNight.posts`): hot topics or importan
 (two different `type`s), official sources where possible. A good-news story (programs steering young people away from
 gangs and violence) can be one of them when it is strong.
 
-**One post per story.** If a story is a new step in a case ONGIA already wrote up (see `library`: same project, or same
+**Never the same story twice** (Andrew, 29 Nov 2026: three posts on one CBSA release "would look bad on our part"). Before
+choosing, check `library`: a story already there (the same release, or the same seizure or charges told by another
+outlet) is not written again. The desk refuses it anyway. **One post per story.** If a story is a new step in a case ONGIA already wrote up (see `library`: same project, or same
 agency, city and seizure or charges), do not write it again: list it under `updates` at the end with `storyId`, `step`,
 `agency`, `city`, `project`, `details`. Only when you are sure; if unsure, treat it as new.
 

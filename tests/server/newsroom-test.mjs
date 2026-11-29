@@ -154,6 +154,17 @@ ok("a brief keeps no ONGIA view, only its summary, what it connects to and the l
 ok("a brief with a Google News link as its source is refused", (await send({ ...b, headline: "Another brief", source: { name: "x", url: "https://news.google.com/rss/articles/CBMi" } })).refused?.some((w) => /Google News/.test(w)));
 ok("a brief with placeholder text is refused", (await send({ ...b, headline: "HOLD: source not verified" })).refused?.some((w) => /placeholder/.test(w)));
 ok("a brief with an unsourced figure is refused", (await send({ ...b, headline: "Brief three", summary: "Police seized 40 kg of fentanyl." })).refused?.some((w) => /40/.test(w)));
+// Andrew, 29 Nov 2026: three sample posts on one CBSA release. Never the same story twice.
+ok("the same source page twice is refused, even as a brief", (await send({ ...b, headline: "Lacolle cigarette seizure, brief", summary: "Police seized cigarettes.", source: post2.source })).refused?.some((w) => /already written up/.test(w)));
+{
+  const cbsa = (h, url, figs) => ({ type: "nicotine", headline: h, url, keywords: { agency: ["Canada Border Services Agency"] }, figures: figs });
+  const a1 = cbsa("CBSA seizes over $25 million in illicit nicotine products at Southern Ontario crossings", "https://x/a", ["$25M+", "9,270 kg", "$18,540,000"]);
+  const a2 = cbsa("Border officers seize more than $25 million in illegal nicotine products at Southern Ontario crossings", "https://x/b", ["$25M+", "9,270 kg"]);
+  const a3 = cbsa("Border officers seize over $25 million in nicotine products in four days", "https://x/c", ["$25M+", "9,270 kg"]);
+  const other = cbsa("Nicotine pouches stopped at Lacolle", "https://x/d", ["4,000 kg"]);
+  ok("the three CBSA write-ups are one story, as posts, even on different pages", N.sameStory(a2, a1, { post: true }) && N.sameStory(a3, a1, { post: true }) && N.sameStory(a3, a2, { post: true }));
+  ok("…a different seizure by the same agency is not", !N.sameStory(other, a1, { post: true }));
+}
 const idx = await N.getIndex();
 ok("the library list shows posts and briefs, newest first", idx.some((x) => x.kind === "brief" && x.posted === "brief") && idx.filter((x) => x.kind === "post").length === 2);
 
