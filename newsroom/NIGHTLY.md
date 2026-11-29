@@ -74,9 +74,13 @@ For the two **posts** only, also:
   `captions.x`: one short line plus the source link, under 250 characters, one or two hashtags.
 - Mention the agency by name. Hashtags: city and province (#Brampton #Peel #Ontario), two or three topic tags, #ONGIA;
   about 5 to 8 on Instagram, 4 to 6 on LinkedIn, 2 or 3 on X; list them in `hashtags` too.
-- `image`: `kicker` like "SEIZURE · LACOLLE, QC", `headline` under 90 characters, up to three `figures`
-  (`{ value, label }`: amounts, quantities and counts from the release only, never dates; none if there are none),
-  `view` (two or three sentences of ONGIA's view), `source` ("Canada Border Services Agency news release").
+- `image` (Andrew chose a big-number design, 29 Nov 2026): `kicker` like "SEIZURE · LACOLLE, QC", `headline` under 90
+  characters, up to three `figures` (`{ value, label }`: amounts, quantities and counts from the release only, never
+  dates; none if there are none). The **first figure leads, very large**: put the strongest number first, with a short
+  `label` that reads on from it ("4" + "loaded handguns seized"; under 26 characters). `line`: one short sentence
+  under the big number that finishes the story ("in Toronto. Three people charged, two of them teens."; under 90
+  characters, no names). `source` ("Canada Border Services Agency news release"). No ONGIA view on the image: that goes
+  in the captions. With no figures the image shows the headline alone.
 - `bigPicture` on at most one post, only where the connection is real: how the story connects beyond the city (the
   network, other provinces, the supply route, how youth are recruited and used while the adults stay insulated), by
   pointing to similar crimes in other provinces from `library` (give `storyId`) or official releases (give

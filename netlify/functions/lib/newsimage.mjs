@@ -78,37 +78,72 @@ export function headlineSize(text, photo = false) {
   return sizes.find(([max]) => n <= max)[1];
 }
 
-/** The card as satori elements (exported for the tests, which check what goes on it). */
+/** The lead number's size by its length, so "4" is huge and "$2.4M" still fits. */
+export function leadSize(value) {
+  const n = String(value ?? "").length;
+  return n <= 2 ? 380 : n <= 3 ? 300 : n <= 5 ? 230 : n <= 7 ? 180 : 140;
+}
+
+/**
+ * The card as satori elements (exported for the tests, which check what goes on it).
+ * Andrew, 29 Nov 2026, chose "option C": one number leads, very large, with its words beside it; a short line under
+ * it; the other figures in boxes. No ONGIA view on the image (it goes in the caption). A story with no figure gets the
+ * tight version: the headline alone, large. The release-photo version is unchanged.
+ */
 export function card(post, logo) {
   const t = typeOf(post.type);
   const photo = post.photo?.src ? post.photo : null;
   const figures = (post.figures ?? []).filter((f) => f && String(f.value ?? "").trim()).slice(0, 3);
   const hotline = post.type === "trafficking";
-  const viewSize = String(post.view ?? "").length > 220 ? 30 : 36;
-  return h("div", { width: 1080, height: 1350, flexDirection: "column", background: NAVY, color: "#FFFFFF", fontFamily: "Inter", position: "relative" },
-    h("div", { justifyContent: "space-between", alignItems: "center", padding: "36px 80px", background: IVORY, borderBottom: `4px solid ${GOLD}` },
-      logo ? img(logo, { width: 400, height: 103 }) : h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: 64, color: NAVY }, "ONGIA"),
-      h("div", { background: t.colour, color: NAVY, fontFamily: "Montserrat", fontWeight: 700, fontSize: 20, letterSpacing: 2, padding: "12px 22px", borderRadius: 999 }, t.tag)),
-    h("div", { flexDirection: "column", flexGrow: 1, padding: photo ? "40px 80px 56px" : "52px 80px 56px", gap: photo ? 30 : 42 },
-      h("div", { flexDirection: "column", gap: 18 },
-        h("div", { fontSize: 20, letterSpacing: 3, color: GOLD, fontWeight: 600 }, String(post.kicker ?? "").toUpperCase()),
-        h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: headlineSize(post.headline, !!photo), lineHeight: 1.06, letterSpacing: -1 }, String(post.headline ?? ""))),
-      photo ? h("div", { position: "relative", height: 470, borderRadius: 16, overflow: "hidden", border: `2px solid ${RULE}`, background: "#1C2C55" },
-        img(photo.src, { width: 916, height: 470, objectFit: "cover" }),
-        h("div", { position: "absolute", right: 16, bottom: 14, background: "rgba(11,23,48,0.85)", fontSize: 16, padding: "6px 12px", borderRadius: 6 }, `Photo: ${photo.credit}`)) : null,
-      figures.length ? h("div", { gap: 24 },
-        figures.map((f) => h("div", { flexDirection: "column", gap: 8, borderTop: `2px solid ${GOLD}`, paddingTop: 16, flex: 1 },
-          h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: photo ? 40 : 50, color: GOLD }, String(f.value)),
-          h("div", { fontSize: photo ? 18 : 20, color: SOFT }, String(f.label ?? ""))))) : null,
-      post.view && !photo ? h("div", { background: PANEL, borderRadius: 20, padding: "40px 44px", flexGrow: 1, alignItems: "center" },
-        h("div", { fontSize: viewSize, lineHeight: 1.4 }, String(post.view))) : null,
-      hotline ? h("div", { alignItems: "center", gap: 24, border: `2px solid ${t.colour}`, borderRadius: 20, padding: "24px 36px" },
-        h("div", { flexDirection: "column", gap: 4 },
-          h("div", { fontSize: 20, color: SOFT }, "Canadian Human Trafficking Hotline · 24/7, confidential"),
-          h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: 40 }, HOTLINE))) : null,
-      h("div", { justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${RULE}`, paddingTop: 22, marginTop: "auto", fontSize: 18, color: SOFT },
-        h("div", {}, `Source: ${post.source ?? ""}${post.date ? ` · ${post.date}` : ""}`),
-        h("div", { fontFamily: "Montserrat", fontWeight: 700, color: "#FFFFFF" }, "ongia.ca"))));
+  const masthead = h("div", { justifyContent: "space-between", alignItems: "center", padding: "30px 72px", background: IVORY, borderBottom: `4px solid ${GOLD}` },
+    logo ? img(logo, { width: 340, height: 88 }) : h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: 60, color: NAVY }, "ONGIA"),
+    h("div", { background: t.colour, color: NAVY, fontFamily: "Montserrat", fontWeight: 700, fontSize: 20, letterSpacing: 2, padding: "12px 22px", borderRadius: 999 }, t.tag));
+  const kicker = h("div", { fontSize: 22, letterSpacing: 3, color: GOLD, fontWeight: 600 }, String(post.kicker ?? "").toUpperCase());
+  const footer = h("div", { justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${RULE}`, paddingTop: 22, fontSize: 20, color: SOFT },
+    h("div", {}, `Source: ${post.source ?? ""}${post.date ? ` · ${post.date}` : ""}`),
+    h("div", { fontFamily: "Montserrat", fontWeight: 700, color: "#FFFFFF" }, "ongia.ca"));
+  const hotlineBox = hotline ? h("div", { alignItems: "center", gap: 24, border: `2px solid ${t.colour}`, borderRadius: 20, padding: "24px 36px" },
+    h("div", { flexDirection: "column", gap: 4 },
+      h("div", { fontSize: 20, color: SOFT }, "Canadian Human Trafficking Hotline · 24/7, confidential"),
+      h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: 40 }, HOTLINE))) : null;
+  const page = (...c) => h("div", { width: 1080, height: 1350, flexDirection: "column", background: NAVY, color: "#FFFFFF", fontFamily: "Inter" }, ...c);
+
+  if (photo) return page(masthead,
+    h("div", { flexDirection: "column", flexGrow: 1, padding: "40px 72px 48px", gap: 30 },
+      h("div", { flexDirection: "column", gap: 18 }, kicker,
+        h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: headlineSize(post.headline, true), lineHeight: 1.06, letterSpacing: -1 }, String(post.headline ?? ""))),
+      h("div", { position: "relative", height: 470, borderRadius: 16, overflow: "hidden", border: `2px solid ${RULE}`, background: "#1C2C55" },
+        img(photo.src, { width: 936, height: 470, objectFit: "cover" }),
+        h("div", { position: "absolute", right: 16, bottom: 14, background: "rgba(11,23,48,0.85)", fontSize: 16, padding: "6px 12px", borderRadius: 6 }, `Photo: ${photo.credit}`)),
+      figures.length ? h("div", { gap: 24 }, figures.map((f) => h("div", { flexDirection: "column", gap: 8, borderTop: `2px solid ${GOLD}`, paddingTop: 16, flex: 1 },
+        h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: 40, color: GOLD }, String(f.value)),
+        h("div", { fontSize: 18, color: SOFT }, String(f.label ?? ""))))) : null,
+      hotlineBox, h("div", { marginTop: "auto", flexDirection: "column" }, footer)));
+
+  if (!figures.length) return page(masthead,
+    h("div", { flexDirection: "column", flexGrow: 1, padding: "52px 72px 48px", gap: 24 }, kicker,
+      h("div", { flexDirection: "column", flexGrow: 1, justifyContent: "center" },
+        h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: headlineSize(post.headline) + 16, lineHeight: 1.05, letterSpacing: -1 }, String(post.headline ?? ""))),
+      hotlineBox, footer));
+
+  const [lead, ...rest] = figures;
+  const size = leadSize(lead.value);
+  // A short number ("4", "50", "300") has its words beside it; a longer one ("$2.4M", "1,250 g") has them beneath.
+  const beside = String(lead.value).length <= 3;
+  const words = String(lead.label ?? "");
+  const wordSize = beside ? (words.length <= 26 ? 76 : words.length <= 40 ? 60 : 48) : (words.length <= 30 ? 64 : words.length <= 50 ? 52 : 44);
+  const line = String(post.line || post.headline || "");
+  const number = h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: size, lineHeight: 0.85, color: GOLD, letterSpacing: size >= 300 ? -8 : -4, whiteSpace: "nowrap" }, String(lead.value));
+  const wordsEl = words ? h("div", { flex: beside ? 1 : undefined, paddingBottom: beside ? 18 : 0, fontFamily: "Montserrat", fontWeight: 800, fontSize: wordSize, lineHeight: 1.04 }, words) : null;
+  return page(masthead,
+    h("div", { flexDirection: "column", flexGrow: 1, padding: "44px 72px 48px", gap: 32 }, kicker,
+      h("div", { flexDirection: "column", flexGrow: 1, justifyContent: "center", gap: 28 },
+        beside ? h("div", { alignItems: "flex-end", gap: 36 }, number, wordsEl) : h("div", { flexDirection: "column", gap: 22 }, number, wordsEl),
+        h("div", { fontSize: line.length > 90 ? 34 : 42, lineHeight: 1.3 }, line)),
+      rest.length ? h("div", { gap: 28 }, rest.map((f) => h("div", { flexDirection: "column", gap: 8, background: PANEL, borderRadius: 18, padding: "32px 34px", flex: 1, borderLeft: `8px solid ${t.colour}` },
+        h("div", { fontFamily: "Montserrat", fontWeight: 800, fontSize: String(f.value).length > 6 ? 64 : 96, lineHeight: 1, color: GOLD, whiteSpace: "nowrap" }, String(f.value)),
+        h("div", { fontSize: 28, color: SOFT, lineHeight: 1.25 }, String(f.label ?? ""))))) : null,
+      hotlineBox, footer));
 }
 
 /** The post image as PNG bytes. `post.photo.src` is a data: URL of the release's photo, already checked. */
