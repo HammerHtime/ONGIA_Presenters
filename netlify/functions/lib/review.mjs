@@ -155,6 +155,9 @@ export async function listCycles() {
 
 /** Where a cycle stands today: scheduled, self (week 1), peer (weeks 2–3), closed (reports). From its dates, never a flag. */
 export function phaseOf(c, today = todayIso()) {
+  // Andrew, 29 Nov 2026: no dates. A review opens when he sends it and stays open until he closes it; each director's
+  // colleagues can review them as soon as their self-review is in.
+  if (c.rolling) return c.closedAt ? "closed" : "open";
   if (today < c.selfOpens) return "scheduled";
   if (today < c.peerOpens) return "self";
   if (today <= c.closes) return "peer";
@@ -175,8 +178,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export async function newCycle(body, by, { testersOnly, testers }) {
   const year = Number(body.year) || new Date().getFullYear();
   const { selfOpens, peerOpens, closes } = body;
-  if (![selfOpens, peerOpens, closes].every((d) => DAY.test(d ?? ""))) return { error: "Pick the three dates." };
-  if (!(selfOpens < peerOpens && peerOpens <= closes)) return { error: "The peer round opens after the self-review week, and closes on or after it opens." };
+  const rolling = body.rolling === true;
+  if (rolling) { if (body.selfBy && !DAY.test(body.selfBy)) return { error: "Pick a date for the self-reviews, or leave it empty." }; }
+  else {
+    if (![selfOpens, peerOpens, closes].every((d) => DAY.test(d ?? ""))) return { error: "Pick the three dates." };
+    if (!(selfOpens < peerOpens && peerOpens <= closes)) return { error: "The peer round opens after the self-review week, and closes on or after it opens." };
+  }
   const roster = (await getRoster()) ?? [];
   const named = (e) => roster.find((m) => lc(m.email) === lc(e))?.name || e;
   // Who's in it comes from the profiles, never from this form.
@@ -193,7 +200,7 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   if (president && committee.includes(president)) return { error: "The president isn't on the review committee: it holds the president's own results." };
   return { cycle: {
     id: `${year}-${rand().slice(0, 6).toLowerCase()}`, year, test: testersOnly || body.test === true, createdAt: new Date().toISOString(), createdBy: by,
-    selfOpens, peerOpens, closes, committee, committeeNames: committee.map(named), president: emails.includes(president) ? president : "",
+    ...(rolling ? { rolling: true, selfBy: body.selfBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), president: emails.includes(president) ? president : "",
     directors: emails.map((e) => ({ email: e, name: named(e), firstYear: first.has(e) })),
     questions: JSON.parse(JSON.stringify(QUESTIONS)), facts: {}, released: {}, commitments: {}, mail: {},
   } };
@@ -252,9 +259,10 @@ export async function saveSelf(c, email, body, today = todayIso()) {
 /** One peer review, sent: stored with no reviewer on it; the reviewer's done list gets the name. Once only. */
 export async function sendPeer(c, email, revieweeKey, body, today = todayIso()) {
   if (!directorOf(c, email)) return { error: "You aren't in this review.", status: 403 };
-  if (phaseOf(c, today) !== "peer") return { error: "The peer round isn't open.", status: 409 };
+  if (c.rolling ? phaseOf(c, today) !== "open" : phaseOf(c, today) !== "peer") return { error: c.rolling ? "This review has closed." : "The peer round isn't open.", status: 409 };
   const target = peersOf(c, email).find((d) => keyOf(d.email) === revieweeKey);
   if (!target) return { error: "That isn't one of the colleagues you review.", status: 404 };
+  if (c.rolling) { const r = await readyToReview(c, email, target); if (r) return { error: r, status: 409 }; }
   const done = await getDone(c, email);
   if (done.peers.includes(revieweeKey)) return { error: "You've already sent your review of this colleague.", status: 409 };
   const r = cleanRatings(questionsFor(c, target), body.ratings, body.why);
@@ -266,10 +274,29 @@ export async function sendPeer(c, email, revieweeKey, body, today = todayIso()) 
   return { ok: true };
 }
 
+/**
+ * Can this director review that colleague now? (A review with no dates.) Their own self-review first, so they reflect
+ * before judging others; and the colleague's, so the reviewer sees what the colleague delivered. Null when ready.
+ */
+export async function readyToReview(c, email, target) {
+  if (!(await getSelf(c, email))?.sentAt) return "Send your own self-review first; then you can review your colleagues.";
+  if (!(await getSelf(c, target.email))?.sentAt) return `${String(target.name).split(" ")[0]} hasn't sent their self-review yet. You'll get an email when they do.`;
+  return null;
+}
+/** Who reviews this director: everyone whose list of colleagues includes them. */
+export const reviewersOf = (c, d) => c.directors.filter((x) => peersOf(c, x.email).some((p) => lc(p.email) === lc(d.email)));
+/** The president or VP closes a review with no dates: no more answers; the reports and results are made. */
+export async function closeCycle(c, by) {
+  const next = { ...c, closedAt: new Date().toISOString(), closedBy: by };
+  await putCycle(next);
+  return next;
+}
+
 /** The board as a whole, once per director: stored with no name on it. */
 export async function sendBoard(c, email, body, today = todayIso()) {
   if (!directorOf(c, email)) return { error: "You aren't in this review.", status: 403 };
-  if (phaseOf(c, today) !== "peer") return { error: "The peer round isn't open.", status: 409 };
+  if (c.rolling ? phaseOf(c, today) !== "open" : phaseOf(c, today) !== "peer") return { error: c.rolling ? "This review has closed." : "The peer round isn't open.", status: 409 };
+  if (c.rolling && !(await getSelf(c, email))?.sentAt) return { error: "Send your own self-review first; then this part opens.", status: 409 };
   const done = await getDone(c, email);
   if (done.board) return { error: "You've already sent this part.", status: 409 };
   const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings, body.why);

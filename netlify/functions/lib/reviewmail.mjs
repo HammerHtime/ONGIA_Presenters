@@ -3,7 +3,7 @@ import { layout, sendMail } from "./mail.mjs";
 import { siteUrl } from "./site.mjs";
 import { formatDate, todayIso } from "./deadlines.mjs";
 import { putMeta, getMeta } from "./store.mjs";
-import { listCycles, phaseOf, peersOf, getSelf, getDone, keyOf, isCommittee } from "./review.mjs";
+import { listCycles, phaseOf, peersOf, getSelf, getDone, keyOf, isCommittee, reviewersOf, isPresidentOf } from "./review.mjs";
 
 /**
  * The board review's emails (lib/review.mjs): one when a cycle opens (the self-review), one when the peer round opens,
@@ -39,6 +39,15 @@ function message(c, d, subject, heading, lines, label) {
 /** When a cycle opens: the self-review. */
 export function openMessage(c, d) {
   const peers = peersOf(c, d.email).length;
+  // A review with no dates (Andrew, 29 Nov 2026): self-review first; each colleague opens for review as their self-review comes in.
+  if (c.rolling) return message(c, d, `Board review ${c.year}: your self-review`, "Your self-review is open", [
+    "This year's board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for the year ahead. The aim is to help each of us do better.",
+    `Start with your self-review: what you delivered, what you did toward the 2026 goals, and what you'll commit to. It takes about 15 minutes.${c.selfBy ? ` Please send it by <b>${esc(day(c.selfBy))}</b>.` : ""}`,
+    peers ? `Once you've sent yours, you can review each colleague whose self-review is in. You'll get an email each time a colleague is ready. Each one is ${RATINGS(c)} quick ratings (${RATINGS(c) + (c.questions?.president?.length ?? 0)} for the president), about 2 minutes, so you can do a few whenever you have time.`
+      : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. Once your self-review is in, you'll also do the executive team review.",
+    peers ? ANON : "",
+    testNote(c),
+  ], "Start my self-review");
   return message(c, d, `Board review ${c.year}: your self-review`, "Your self-review is open", [
     "This year's board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for the year ahead. The aim is to help each of us do better.",
     `Start with your self-review: what you delivered, where you fell short, and what you'll commit to. It takes about 15 minutes. Please send it by <b>${esc(day(dayBefore(c.peerOpens)))}</b>.`,
@@ -63,6 +72,27 @@ export function peerMessage(c, d) {
   ], peers === 1 ? "Start the review" : peers ? "Review my colleagues" : "Answer the executive questions");
 }
 
+/** A colleague's self-review is in: they're ready for this director's review (a review with no dates). */
+export function readyMessage(c, to, d, toSent) {
+  const n = first(d.name);
+  const qs = RATINGS(c) + (isPresidentOf(c, d.email) ? c.questions?.president?.length ?? 0 : 0);
+  return message(c, to, `Board review ${c.year}: ${n} is ready for your review`, `${n} is ready for your review`, [
+    toSent ? `${esc(d.name)} has sent their self-review, so you can review ${esc(n)} now. It's ${qs} quick ratings and takes about 2 minutes.`
+      : `${esc(d.name)} has sent their self-review. Send your own first, and then you can review ${esc(n)}: ${qs} quick ratings, about 2 minutes.`,
+    ANON,
+    testNote(c),
+  ], toSent ? `Review ${n}` : "Start my self-review");
+}
+/** Everyone who reviews this director, told that they're ready. Kept in the mail log; a failure is listed there. */
+export async function readyMail(c, d) {
+  if (!real(c) || !d) return { skipped: "a sample" };
+  const out = [];
+  for (const r of reviewersOf(c, d)) out.push(await send(readyMessage(c, r, d, !!(await getSelf(c, r.email))?.sentAt)));
+  const m = (await getMeta(`review:mail:${c.id}`)) ?? {};
+  await putMeta(`review:mail:${c.id}`, { ...m, ready: { ...(m.ready ?? {}), [keyOf(d.email)]: { at: new Date().toISOString(), sent: out.filter((x) => x.sent).length, failed: out.filter((x) => x.failed) } } });
+  return { sent: out.filter((x) => x.sent).length, failed: out.filter((x) => x.failed) };
+}
+
 /** What a director still has to do, in a few words, or null when finished. */
 export async function stillToDo(c, d, today = todayIso()) {
   const phase = phaseOf(c, today);
@@ -70,6 +100,13 @@ export async function stillToDo(c, d, today = todayIso()) {
   const [self, done] = await Promise.all([getSelf(c, d.email), getDone(c, d.email)]);
   const left = [];
   if (!self?.sentAt) left.push("your self-review");
+  if (c.rolling && self?.sentAt) {
+    // Only colleagues whose self-reviews are in can be reviewed yet.
+    const peers = peersOf(c, d.email);
+    const ready = (await Promise.all(peers.map(async (p) => (!done.peers.includes(keyOf(p.email)) && (await getSelf(c, p.email))?.sentAt ? p : null)))).filter(Boolean);
+    if (ready.length) left.push(ready.length === 1 ? `your review of ${first(ready[0].name)}` : `${ready.length} colleagues ready for your review`);
+    if (!done.board) left.push("the executive team review");
+  }
   if (phase === "peer") {
     const peers = peersOf(c, d.email);
     const owed = peers.filter((p) => !done.peers.includes(keyOf(p.email))).length;
@@ -80,6 +117,11 @@ export async function stillToDo(c, d, today = todayIso()) {
 }
 
 export async function reminderMessage(c, d, left, today = todayIso()) {
+  if (c.rolling) {
+    const list = left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0];
+    const by = !c.selfBy || !left.includes("your self-review") ? "" : ` Please send your self-review by <b>${esc(day(c.selfBy))}</b>.`;
+    return message(c, d, "Reminder: board review", "A few minutes left to do", [`Still to do: ${esc(list)}.${by} Thank you.`], "Finish my review");
+  }
   const closes = phaseOf(c, today) === "self" ? dayBefore(c.peerOpens) : c.closes;
   const list = left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0];
   return message(c, d, `Reminder: board review, by ${day(closes)}`, "A few minutes left to do", [
@@ -137,6 +179,8 @@ export async function remindOne(c, d) {
 export async function runReviewMail(today = todayIso()) {
   const out = [];
   for (const c of (await listCycles()).filter(real)) {
+    // A review with no dates sends its emails as things happen (readyMail); reminders are the committee's Remind.
+    if (c.rolling) continue;
     const phase = phaseOf(c, today);
     if (phase === "scheduled" || phase === "closed") continue;
     const m = (await getMeta(`review:mail:${c.id}`)) ?? {};
