@@ -77,11 +77,11 @@ ok("…they follow the role, not the name", R.questionsFor({ ...c, president: E(
 // Week 1: self-reviews. Peers can't rate yet.
 const rate7 = (v) => Object.fromEntries(c.questions.director.map((q) => [q.id, v]));
 ok("no peer reviews in the self-review week", (await call(E("d1"), `?cycle=${c.id}&peer=${R.keyOf(E("d2"))}`, "POST", { ratings: rate7(4) })).status === 409);
-const selfBody = (v) => ({ answers: { delivered: "Ran the spring training.", grow: "Brought in two new agencies.", short: "Missed a meeting." }, ratings: rate7(v), send: true });
+const selfBody = (v) => ({ answers: { delivered: "Ran the spring training.", goals: "Spoke at two police conferences.", short: "Missed a meeting." }, ratings: rate7(v), send: true });
 // Helps ONGIA grow (Andrew 26 Nov 2026): a rating for colleagues, and the person's own examples, needed to send.
 ok("the 2026 goals are one of the four ratings", c.questions.director.length === 4 && c.questions.director.some((q) => q.id === "goals26" && /2026 goals/.test(q.text)));
 { const r = await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", { ...selfBody(5), answers: { delivered: "Ran the spring training." } });
-  ok("a self-review can't be sent without how they helped ONGIA grow", r.status === 400 && /helped ONGIA grow/.test(r.error ?? r.body?.error ?? JSON.stringify(r)), JSON.stringify(r).slice(0, 200)); }
+  ok("a self-review can't be sent without what they did toward the 2026 goals", r.status === 400 && /toward the 2026 goals/.test(r.error ?? r.body?.error ?? JSON.stringify(r)), JSON.stringify(r).slice(0, 200)); }
 ok("sending a self-review needs every self-rating", (await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", { answers: { delivered: "x" }, ratings: {}, send: true })).status === 400);
 ok("a self-review sends", (await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", selfBody(5))).status === 200);
 ok("…and is then locked", (await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", selfBody(3))).status === 409);
@@ -91,7 +91,8 @@ await call(E("d2"), `?cycle=${c.id}&self=1`, "POST", selfBody(4));
 c = { ...c, selfOpens: day(-8), peerOpens: day(-1) }; await R.putCycle(c);
 ok("the peer round opens on its date even with self-reviews missing", R.phaseOf(c) === "peer");
 const view = await call(E("d3"), `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`);
-ok("a peer sees what the colleague delivered and how they helped ONGIA grow, and nothing else of their self-review", view.delivered === "Ran the spring training." && view.grew === "Brought in two new agencies." && !JSON.stringify(view).includes("Missed a meeting"), JSON.stringify(view).slice(0, 300));
+ok("a peer sees what the colleague delivered and did toward the 2026 goals, and nothing else of their self-review", view.delivered === "Ran the spring training." && view.goals === "Spoke at two police conferences." && !view.grew && !JSON.stringify(view).includes("Missed a meeting"), JSON.stringify(view).slice(0, 300));
+ok("the growth question is gone from the self-review", !c.questions.self.some((q) => q.id === "grow") && c.questions.self.some((q) => q.id === "goals"));
 ok("a colleague with no self-review shows none", (await call(E("d3"), `?cycle=${c.id}&peer=${R.keyOf(E("d4"))}`)).delivered === null);
 
 // Peer reviews of d1: five raters, one says "not enough contact" on preparation.

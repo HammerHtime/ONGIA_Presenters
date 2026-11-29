@@ -47,7 +47,6 @@ export const QUESTIONS = {
     { id: "delivered", text: "What did I deliver this year? Three examples." },
     // Andrew, 28 Nov 2026: what each director did toward the board's three pillars for 2026.
     { id: "goals", text: "What did I do to help ONGIA reach its 2026 goals? For each of the three pillars, list what I did: (1) Legitimize ONGIA as the \"Go-To Centre\"; (2) Growth & Gaps; (3) Website: enhance with material publications." },
-    { id: "grow", text: "How did I help ONGIA grow this year? Give examples: new partners, agencies, presenters, members or opportunities." },
     { id: "portfolio", text: "How did I strengthen my portfolio this year to benefit ONGIA? Give examples of how I grew or improved it." },
     { id: "short", text: "Where did I fall short, and why?" },
     { id: "commit", text: "What will I commit to in the coming year?" },
@@ -141,7 +140,8 @@ export function freshWording(c) {
   // A written self-review question added since it opened joins too (never a rated one: those who sent already
   // couldn't answer it).
   const have = new Map(c.questions.self.map((q) => [q.id, q]));
-  c.questions.self = [...QUESTIONS.self.map((q) => have.get(q.id) ?? { ...q }), ...c.questions.self.filter((q) => !QUESTIONS.self.some((n) => n.id === q.id))];
+  // Andrew, 29 Nov 2026: "drop the growth question, keep the pillars": an open review follows the current list exactly.
+  c.questions.self = QUESTIONS.self.map((q) => ({ ...(have.get(q.id) ?? {}), ...q }));
   return c;
 }
 export const getCycle = async (id) => freshWording(await getMeta(`review:cycle:${id}`));
@@ -236,6 +236,7 @@ export async function saveSelf(c, email, body, today = todayIso()) {
   if (body.send === true) {
     if (!answers.delivered) return { error: "Say what you delivered this year before you send it.", status: 400 };
     if (c.questions.self.some((q) => q.id === "grow") && !answers.grow) return { error: "Say how you helped ONGIA grow this year, with an example or two, before you send it.", status: 400 };
+    if (c.questions.self.some((q) => q.id === "goals") && !answers.goals) return { error: "Say what you did toward the 2026 goals, pillar by pillar, before you send it.", status: 400 };
     const missing = qs.find((q) => ratings[q.id] === null);
     if (missing) return { error: `Rate yourself on "${missing.title}" before you send it.`, status: 400 };
     const noWhy = qs.find((q) => ratings[q.id] === "na" && !why[q.id]);
