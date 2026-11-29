@@ -133,6 +133,10 @@ await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).
 text = await p.locator("main").innerText();
 ok("reviewing a colleague: the facts, what they delivered (none yet), the Director review section with 4 questions in Andrew's words, no comment box", /on the desk/.test(text) && /No self-review submitted/.test(text) && /Director review/.test(text) && /How reliably does this director follow through/.test(text) && /Consider whether they complete the work/.test(text) && (await p.locator(".q .scale").count()) === 4 && (await p.locator("textarea[data-c]").count()) === 0, text.slice(0, 500));
 await p.locator('[data-q="prep"][data-v="5"]').click(); await p.locator('[data-q="follow"][data-v="na"]').click();
+ok("choosing — opens a box asking why", await p.locator('textarea[data-why="follow"]').count() === 1);
+await p.locator('[data-q="follow"][data-v="4"]').click();
+ok("…and picking a number takes it away", await p.locator('textarea[data-why="follow"]').count() === 0);
+await p.locator('[data-q="follow"][data-v="na"]').click();
 await p.locator("#save").click(); await p.waitForTimeout(800);
 ok("Save and come back keeps it on this device only", /Saved here, not sent/.test(await p.locator("main").innerText()));
 const serverHasDraft = await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ongia-rv-draft:")));
@@ -142,6 +146,9 @@ ok("…and comes back when reopened", await p.locator('[data-q="prep"][data-v="5
 await p.locator("#send").click(); await p.waitForTimeout(600);
 ok("sending with questions unanswered says which", /Answer "Contributes between meetings"/.test(await p.locator(".toast").innerText()));
 for (const q of ["beyond", "goals26"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
+await p.locator("#send").click(); await p.waitForTimeout(600);
+ok("sending a — with no reason says so", /Say why you haven't seen enough to rate "Follows through"/.test(await p.locator(".toast").innerText()));
+await p.locator('textarea[data-why="follow"]').fill("We've only worked together by email.");
 await p.screenshot({ path: `${D}boardreview-peer-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
 ok("sent: a page that says the review of the colleague is in", /Your review of Jacqulyn Taylor is in/.test(await p.locator("main").innerText()));

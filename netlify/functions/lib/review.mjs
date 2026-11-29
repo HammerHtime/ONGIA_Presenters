@@ -205,14 +205,18 @@ export const getDone = async (c, email) => (await getMeta(doneKey(c, email))) ??
 
 const score = (v) => (v === null || v === "na" ? "na" : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 5 ? Number(v) : undefined);
 /** Ratings for a set of questions: every one answered (1–5 or "na"). Returns { ratings } or { error }. */
-function cleanRatings(qs, given) {
-  const ratings = {};
+// Andrew, 29 Nov 2026: "If someone checks off not enough firsthand knowledge there needs to be a box that they have
+// to explain why." Every "—" carries its reason; the committee reads them, never with a name.
+const NA_WHY = (q) => `Say why you haven't seen enough to rate "${q.title}".`;
+function cleanRatings(qs, given, why = {}) {
+  const ratings = {}, reasons = {};
   for (const q of qs) {
     const s = score(given?.[q.id]);
-    if (s === undefined) return { error: `Answer "${q.title}": a number, or — if you haven't had enough contact to say.` };
+    if (s === undefined) return { error: `Answer "${q.title}": a number, or — if you haven't seen enough to give a fair rating.` };
+    if (s === "na") { const w = String(why?.[q.id] ?? "").trim().slice(0, 300); if (!w) return { error: NA_WHY(q) }; reasons[q.id] = w; }
     ratings[q.id] = s;
   }
-  return { ratings };
+  return { ratings, why: reasons };
 }
 const words = (v, n = 2000) => String(v ?? "").trim().slice(0, n);
 
@@ -227,12 +231,15 @@ export async function saveSelf(c, email, body, today = todayIso()) {
   const answers = Object.fromEntries(c.questions.self.map((q) => [q.id, words(body.answers?.[q.id])]));
   const qs = questionsFor(c, d);
   const ratings = Object.fromEntries(qs.map((q) => [q.id, score(body.ratings?.[q.id]) ?? null]));
-  const rec = { answers, ratings, savedAt: new Date().toISOString() };
+  const why = Object.fromEntries(qs.filter((q) => ratings[q.id] === "na").map((q) => [q.id, String(body.why?.[q.id] ?? "").trim().slice(0, 300)]));
+  const rec = { answers, ratings, why, savedAt: new Date().toISOString() };
   if (body.send === true) {
     if (!answers.delivered) return { error: "Say what you delivered this year before you send it.", status: 400 };
     if (c.questions.self.some((q) => q.id === "grow") && !answers.grow) return { error: "Say how you helped ONGIA grow this year, with an example or two, before you send it.", status: 400 };
     const missing = qs.find((q) => ratings[q.id] === null);
     if (missing) return { error: `Rate yourself on "${missing.title}" before you send it.`, status: 400 };
+    const noWhy = qs.find((q) => ratings[q.id] === "na" && !why[q.id]);
+    if (noWhy) return { error: NA_WHY(noWhy), status: 400 };
     rec.sentAt = rec.savedAt;
   }
   await putMeta(selfKey(c, email), rec);
@@ -247,12 +254,12 @@ export async function sendPeer(c, email, revieweeKey, body, today = todayIso()) 
   if (!target) return { error: "That isn't one of the colleagues you review.", status: 404 };
   const done = await getDone(c, email);
   if (done.peers.includes(revieweeKey)) return { error: "You've already sent your review of this colleague.", status: 409 };
-  const r = cleanRatings(questionsFor(c, target), body.ratings);
+  const r = cleanRatings(questionsFor(c, target), body.ratings, body.why);
   if (r.error) return { error: r.error, status: 400 };
   const comments = Object.fromEntries([c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean).map((q) => [q.id, words(body.comments?.[q.id], 1200)]).filter(([, v]) => v));
   // Marked done first: a second press, or a retry after a dropped connection, finds it and can't add a second rating.
   await putMeta(doneKey(c, email), { ...done, peers: [...done.peers, revieweeKey] });
-  await putMeta(`review:rate:${c.id}:${revieweeKey}:${rand()}`, { ratings: r.ratings, comments });
+  await putMeta(`review:rate:${c.id}:${revieweeKey}:${rand()}`, { ratings: r.ratings, comments, why: r.why });
   return { ok: true };
 }
 
@@ -262,10 +269,10 @@ export async function sendBoard(c, email, body, today = todayIso()) {
   if (phaseOf(c, today) !== "peer") return { error: "The peer round isn't open.", status: 409 };
   const done = await getDone(c, email);
   if (done.board) return { error: "You've already sent this part.", status: 409 };
-  const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings);
+  const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings, body.why);
   if (r.error) return { error: r.error, status: 400 };
   await putMeta(doneKey(c, email), { ...done, board: true });
-  await putMeta(`review:board:${c.id}:${rand()}`, { ratings: r.ratings, comment: c.questions.boardComment ? words(body.comment, 600) : "" });
+  await putMeta(`review:board:${c.id}:${rand()}`, { ratings: r.ratings, why: r.why, comment: c.questions.boardComment ? words(body.comment, 600) : "" });
   return { ok: true };
 }
 
@@ -311,7 +318,9 @@ export async function reportOf(c, email, { all = null, events = null } = {}) {
     const said = mine.map((r) => r.comments?.[q.id]).filter(Boolean);
     return { id: q.id, text: q.text, n: said.length, items: said.length >= FLOOR ? shuffle(said) : [] };
   });
-  return { name: d.name, key: k, firstYear: !!d.firstYear, president: isPresidentOf(c, email), raters: mine.length, rows, comments,
+  // Why colleagues said "—", per question, in random order: for the committee only (the endpoint strips it otherwise).
+  const naWhy = questionsFor(c, d).map((q) => ({ id: q.id, title: q.title, items: shuffle(mine.map((r) => r.why?.[q.id]).filter(Boolean)) })).filter((x) => x.items.length);
+  return { name: d.name, key: k, firstYear: !!d.firstYear, president: isPresidentOf(c, email), raters: mine.length, rows, comments, naWhy,
     self: self?.sentAt ? { answers: self.answers, sentAt: self.sentAt } : null, facts: await factsOf(c, email, events),
     released: c.released?.[k] ?? null, commitments: c.commitments?.[k] ?? [] };
 }
@@ -329,7 +338,8 @@ export async function resultsOf(c) {
   const said = B.map((r) => r.comment).filter(Boolean);
   const progress = await progressOf(c);
   const owed = progress.reduce((n, p) => n + p.peersOwed, 0), sent = progress.reduce((n, p) => n + p.peersSent, 0);
-  return { rows, board: boardRows, executive: execRows, boardComments: said.length >= FLOOR ? shuffle(said) : [], boardAnswered: B.length,
+  const execWhy = (c.questions.executive ?? []).map((q) => ({ id: q.id, title: q.title, items: shuffle(B.map((r) => r.why?.[q.id]).filter(Boolean)) })).filter((x) => x.items.length);
+  return { rows, board: boardRows, executive: execRows, execWhy, boardComments: said.length >= FLOOR ? shuffle(said) : [], boardAnswered: B.length,
     completion: { selves: progress.filter((p) => p.self).length, directors: progress.length, reviews: sent, reviewsOwed: owed } };
 }
 
