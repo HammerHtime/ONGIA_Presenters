@@ -96,7 +96,7 @@ await p.locator('textarea[data-a="delivered"]').fill("Reviewed every contract th
 for (const q of ["prep", "follow", "beyond", "goals26"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 ok("the scale says what each number means", /4 · Strong: does this well consistently/.test(await p.locator('[data-w="prep"]').innerText()));
 ok("44px tap targets on a phone", (await p.locator('[data-q="prep"][data-v="4"]').boundingBox()).height >= 44);
-ok("rating yourself uses the same four questions, in Andrew's words", /How well does this director show up prepared and contribute at meetings\?/.test(await p.locator("main").innerText()) && (await p.locator(".q .scale").count()) === 4);
+ok("rating yourself uses the same four questions, in Andrew's words", /How well do I show up prepared and contribute at meetings\?/.test(await p.locator("main").innerText()) && /Consider the work I do in my portfolio/.test(await p.locator("main").innerText()) && !/this director/.test(await p.locator("main").innerText()) && (await p.locator(".q .scale").count()) === 4);
 await p.locator('textarea[data-a="goals"]').fill("Spoke at two police conferences; mapped the training gaps in the Prairies.");
 ok("the 2026 goals question lists the three pillars", /Go-To Centre/.test(await p.locator("main").innerText()) && /Growth & Gaps/.test(await p.locator("main").innerText()));
 ok("the portfolio question asks how they strengthened it for ONGIA", /strengthen my portfolio this year to benefit ONGIA/.test(await p.locator("main").innerText()));
