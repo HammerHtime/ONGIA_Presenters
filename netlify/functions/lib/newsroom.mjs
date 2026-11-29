@@ -301,7 +301,7 @@ export async function submitStory(queueId, body) {
     // two posts carry ONGIA's view, in their captions.
     headline: clean(body.headline, 200), summary: clean(body.summary, 1500), commentary: kind === "post" ? clean(body.commentary, 3000) : "",
     captions: kind === "post" ? { linkedin: clean(body.captions?.linkedin), instagram: clean(body.captions?.instagram, 2500), x: clean(body.captions?.x, 300) } : null,
-    image: kind === "post" ? { kicker: clean(body.image?.kicker, 80), headline: clean(body.image?.headline, 140), view: clean(body.image?.view, 500), source: clean(body.image?.source, 120), figures: (Array.isArray(body.image?.figures) ? body.image.figures : []).slice(0, 3).map((f) => ({ value: clean(f?.value, 24), label: clean(f?.label, 50) })).filter((f) => f.value), date: longDate(q.night) } : null,
+    image: kind === "post" ? { kicker: clean(body.image?.kicker, 80), headline: clean(body.image?.headline, 140), line: clean(body.image?.line, 140), view: clean(body.image?.view, 500), source: clean(body.image?.source, 120), figures: (Array.isArray(body.image?.figures) ? body.image.figures : []).slice(0, 3).map((f) => ({ value: clean(f?.value, 24), label: clean(f?.label, 50) })).filter((f) => f.value), date: longDate(q.night) } : null,
     andrewComment: kind === "post" ? clean(body.andrewComment, 4000) : "",
     source: { name: clean(body.source?.name, 160), url: clean(body.source?.url, 600), official: !!body.source?.official, published: clean(body.source?.published, 60) },
     otherSources: (Array.isArray(body.otherSources) ? body.otherSources : []).slice(0, 8).map((o) => ({ name: clean(o?.name, 120), url: clean(o?.url, 600) })).filter((o) => o.url),
@@ -326,7 +326,7 @@ export async function submitStory(queueId, body) {
   }
   s.id = `${q.night.replace(/-/g, "")}-${randomBytes(5).toString("hex")}`;
   if (kind === "post") {
-    const png = await renderPost({ type: s.type, kicker: s.image.kicker, headline: s.image.headline, figures: s.image.figures, view: s.image.view, source: s.image.source || s.source.name, date: s.image.date });
+    const png = await renderPost({ type: s.type, kicker: s.image.kicker, headline: s.image.headline, line: s.image.line, figures: s.image.figures, source: s.image.source || s.source.name, date: s.image.date });
     await putImage(s.id, png);
     s.imageKey = s.id;
   }

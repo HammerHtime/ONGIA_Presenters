@@ -211,5 +211,16 @@ const before = (await N.getIndex()).length, samples = (await N.getIndex()).filte
 const cl = await (await call("?samples=1", { method: "DELETE" })).json();
 ok("Clear samples takes the sample stories and their images out, and leaves live ones", cl.cleared === samples && (await N.getIndex()).length === before - samples && !(await N.getIndex()).some((x) => x.mode === "sample") && !(await N.getImage(story.imageKey)));
 
+// Andrew, 29 Nov 2026: "option C": the first figure leads, very large; no ONGIA view on the image.
+{
+  const I = await import(F + "lib/newsimage.mjs");
+  const txt = (el) => typeof el === "string" ? el : (el?.props?.children ?? []).map(txt).join(" ");
+  const c = txt(I.card({ type: "guns", kicker: "GUNS · TORONTO, ON", headline: "Four handguns seized", line: "in Toronto. Three charged.", figures: [{ value: "4", label: "loaded handguns seized" }, { value: "50", label: "rounds" }], view: "ONGIA thinks this matters.", source: "Toronto Police Service" }, null));
+  ok("the image leads with the first number and its words, then the line and the other figures", /\b4\b/.test(c) && /loaded handguns seized/.test(c) && /in Toronto\. Three charged\./.test(c) && /\b50\b/.test(c));
+  ok("…and carries no ONGIA view", !/ONGIA thinks/.test(c));
+  ok("a long number is sized down to fit", I.leadSize("4") > I.leadSize("$2.4M") && I.leadSize("$2.4M") > I.leadSize("1,250 kg"));
+  const none = txt(I.card({ type: "goodnews", kicker: "GOOD NEWS", headline: "Surrey program steers teens away from gangs", figures: [], source: "City of Surrey" }, null));
+  ok("with no figures, the headline alone", /Surrey program steers teens/.test(none));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
