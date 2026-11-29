@@ -115,10 +115,13 @@ export default async (req) => {
     // A PDF copy (Andrew 26 Nov 2026): for the one-on-one, and for them to keep. Same report, same rules on who may read it.
     if (q("pdf")) {
       const R = await reportOf(c, d.email);
+      if (!committee) delete R.naWhy;
       const name = `${R.name} - ONGIA annual review ${c.year}.pdf`.replace(/[^\w .,()-]+/g, "");
       return new Response(await reportPdf(c, R, { floor: FLOOR }), { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" } });
     }
-    return json({ report: await reportOf(c, d.email), floor: FLOOR, scale: SCALE });
+    const report = await reportOf(c, d.email);
+    if (!committee) delete report.naWhy;
+    return json({ report, floor: FLOOR, scale: SCALE });
   }
   if (q("results") && req.method === "GET") {
     if (!committee && !president) return fail("The board-wide results are for the committee and the president.", 403);

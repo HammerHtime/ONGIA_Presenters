@@ -98,7 +98,8 @@ ok("a colleague with no self-review shows none", (await call(E("d3"), `?cycle=${
 const raters = ["pres", "vp", "jh", "d2", "d3", "d4"].map(E);
 for (const [i, r] of raters.entries()) {
   const ratings = rate7(i < 3 ? 4 : 2); if (i === 5) ratings.prep = "na";
-  const out = await call(r, `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`, "POST", { ratings, comments: { note: `Comment ${i}` } });
+  if (i === 5) ok("a — with no reason is refused", (await call(r, `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`, "POST", { ratings })).status === 400);
+  const out = await call(r, `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`, "POST", { ratings, comments: { note: `Comment ${i}` }, why: i === 5 ? { prep: "We've only met once, by phone." } : {} });
   if (out.status !== 200) ok(`rater ${i} sends`, false, JSON.stringify(out));
 }
 ok("a second review of the same colleague is refused", (await call(E("vp"), `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`, "POST", { ratings: rate7(1) })).status === 409);
@@ -139,6 +140,7 @@ const prep = rep?.rows.find((r) => r.id === "prep"), follow = rep?.rows.find((r)
 ok("the committee reads it: six raters, an average where five or more rated", rep.raters === 6 && follow.n === 6 && follow.avg === 3, JSON.stringify(follow));
 ok("— never counts: five ratings on preparation, averaged without it", prep.n === 5 && prep.avg === 3.2, JSON.stringify(prep));
 ok("their own rating sits beside it", follow.self === 5);
+ok("the committee reads why someone said —, with no name", rep.naWhy?.[0]?.id === "prep" && rep.naWhy[0].items[0] === "We've only met once, by phone.");
 ok("no comment box per colleague any more (one written feedback, at the end)", rep.comments.length === 0);
 ok("the report holds no reviewer", !/@/.test(JSON.stringify(rep.rows)) && !JSON.stringify(rep).includes("Vp Sample"));
 const rep2 = (await call(E("vp"), `?cycle=${c.id}&report=${R.keyOf(E("d2"))}`)).report;
