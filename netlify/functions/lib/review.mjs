@@ -60,11 +60,10 @@ export const QUESTIONS = {
     { id: "support", text: "How can the board or the president support me?" },
     { id: "next", text: "What would I like to take on next year?" },
   ],
-  board: [
-    { id: "decisions", title: "Good decisions", text: "We make decisions the right way." },
-    { id: "chance", title: "Everyone contributes", text: "Every director has a real chance to contribute." },
-  ],
-  boardComment: { id: "better", text: "One thing that would make this board more effective." },
+  // Andrew, 29 Nov 2026: "Remove the section of the board as a whole. Don't need those." The board part of the
+  // review is now the executive's questions alone; reviews that ran with board questions keep them.
+  board: [],
+  boardComment: null,
 };
 
 const lc = (v) => String(v ?? "").trim().toLowerCase();
@@ -146,6 +145,7 @@ export function freshWording(c) {
   // The president's questions and the executive's follow the current list too (Andrew, 29 Nov 2026).
   c.questions.president = JSON.parse(JSON.stringify(QUESTIONS.president));
   c.questions.executive ??= JSON.parse(JSON.stringify(QUESTIONS.executive));
+  c.questions.board = []; c.questions.boardComment = null;
   // A written self-review question added since it opened joins too (never a rated one: those who sent already
   // couldn't answer it).
   const have = new Map(c.questions.self.map((q) => [q.id, q]));

@@ -208,15 +208,15 @@ function cycleView(C) {
       ${M.peers.map((p) => { const draft = store.get(draftKey(C.id, p.key));
         return `<div class="row"><span class="n">${esc(p.name)}${p.president ? ` <small>President · ${C.questions.director.length + C.questions.president.length} questions</small>` : ""}</span><span class="st ${p.sent ? "ok" : draft ? "wt" : "mu"}">${p.sent ? "Sent ✓" : draft ? "Saved here, not sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
           ${p.sent || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/peer/${p.key}">${draft ? "Finish" : "Start"}</a>`}</div>`; }).join("")}
-      <div class="row"><span class="n"><b>The board and the executive</b> <small>${C.questions.board.length + (C.questions.executive?.length ?? 0) + 1} questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent ✓" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
+      <div class="row"><span class="n"><b>${C.questions.board.length ? "The board and the executive" : "The executive as a whole"}</b> <small>${C.questions.board.length + (C.questions.executive?.length ?? 0) + (C.questions.boardComment ? 1 : 0)} questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent ✓" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
         ${M.board || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/board">Start</a>`}</div>
       ${M.released ? `<div class="row"><span class="n"><b>Your report</b></span><span class="st ok">Released</span><a class="mini gold" href="#/c/${C.id}/report/${M.released}">Read it</a></div>` : ""}
-    </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the board questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
+    </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the executive questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
   }
   if (C.progress) {
     const P = C.progress, f = cycleView.filter ?? "all";
     const rows = P.filter((p) => f === "all" || (f === "todo" ? !p.finished : p.finished));
-    html += `<p class="cap">${C.roles.committee ? "Progress" : "Progress (you see who's done, not what they wrote)"}</p><p class="hint" style="margin:-4px 0 8px">Self-review · colleagues rated (done/owed) · board questions. Counts only: nobody can see who rated whom.</p><div class="card">
+    html += `<p class="cap">${C.roles.committee ? "Progress" : "Progress (you see who's done, not what they wrote)"}</p><p class="hint" style="margin:-4px 0 8px">Self-review · colleagues rated (done/owed) · executive questions. Counts only: nobody can see who rated whom.</p><div class="card">
       <div class="chips" role="radiogroup">${[["all", "All", P.length], ["todo", "Not done", P.filter((p) => !p.finished).length], ["done", "Done", P.filter((p) => p.finished).length]].map(([k, l, n]) => `<button type="button" class="chip${f === k ? " on" : ""}" data-f="${k}">${l} ${n}</button>`).join("")}</div>
       ${rows.map((p) => { const cls = p.finished ? "ok" : C.phase === "closed" || (!p.self && C.phase !== "scheduled") ? "late" : "wt";
         // Who took part and how much, for everyone at every stage (Andrew 26 Nov 2026: "I just need to know if they
@@ -273,7 +273,7 @@ function sentView(C, what) {
   const M = C.mine; if (!M) throw new Error("You aren't in this review.");
   const peer = M.peers.find((p) => p.key === what);
   const done = what === "self" ? !!M.self?.sentAt : what === "board" ? !!M.board : !!peer?.sent;
-  const name = what === "self" ? "Your self-review" : what === "board" ? "Your review of the board" : `Your review of ${peer?.name ?? "your colleague"}`;
+  const name = what === "self" ? "Your self-review" : what === "board" ? (C.questions.board.length ? "Your review of the board" : "Your review of the executive") : `Your review of ${peer?.name ?? "your colleague"}`;
   const next = what === "self" && C.phase === "self" ? `On ${fmt(C.peerOpens)} you'll get a link to review your colleagues.`
     : (() => { const left = (C.phase === "peer" ? M.peers.filter((p) => !p.sent).length + (M.board ? 0 : 1) : 0); return left ? `${left} still to do.` : "That's everything from you for now."; })();
   ROOT.innerHTML = `${back(`#/c/${C.id}`, "Your review")}<div class="card" style="text-align:center;padding:28px 18px">
@@ -315,17 +315,17 @@ async function peerView(C, k) {
 
 function boardView(C) {
   const vals = {};
-  ROOT.innerHTML = `${back(`#/c/${C.id}`, "Your review")}<div class="card"><div class="sum"><span><b>The board as a whole</b></span></div>
+  ROOT.innerHTML = `${back(`#/c/${C.id}`, "Your review")}<div class="card"><div class="sum"><span><b>${C.questions.board.length ? "The board as a whole" : "The executive as a whole"}</b></span></div>
     ${C.questions.board.map((q) => qHtml(q, null, C.scale)).join("")}
-    <div class="q"><div class="t">${esc(C.questions.boardComment.text)}</div><textarea id="bc"></textarea><p class="hint">Shown word for word, without your name.</p></div>
-    ${C.questions.executive?.length ? `<div class="q" style="background:var(--sunk)"><div class="t"><b>The executive as a whole</b>: the president, vice president and executive officer, as a team.</div></div>
+    ${C.questions.boardComment ? `<div class="q"><div class="t">${esc(C.questions.boardComment.text)}</div><textarea id="bc"></textarea><p class="hint">Shown word for word, without your name.</p></div>` : ""}
+    ${C.questions.executive?.length ? `<div class="q" style="background:var(--sunk)"><div class="t">${C.questions.board.length ? "<b>The executive as a whole</b>: t" : "T"}he president, vice president and executive officer, rated as a team. Your ratings are stored without your name.</div></div>
     ${C.questions.executive.map((q) => qHtml(q, null, C.scale)).join("")}` : ""}
     <div class="foot"><button class="btn gold" id="send" type="button">Send</button></div></div>`;
   wireScale(ROOT, vals, C.scale);
   $("send").onclick = async () => {
     const missing = [...C.questions.board, ...(C.questions.executive ?? [])].find((q) => vals[q.id] === undefined);
     if (missing) { toast(`Answer "${missing.title}".`, true); return; }
-    try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc").value } }); location.hash = `#/c/${C.id}/sent/board`; }
+    try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc")?.value ?? "" } }); location.hash = `#/c/${C.id}/sent/board`; }
     catch (x) { toast(x.message, true); }
   };
 }
@@ -370,9 +370,9 @@ async function resultsView(C) {
   ROOT.innerHTML = `${back(`#/c/${C.id}`, "Back")}<div class="card"><div class="sum"><span><b>Board-wide · ${C.year}</b> · ${X.completion.selves} of ${X.completion.directors} self-reviews · ${X.completion.reviews} of ${X.completion.reviewsOwed} colleague reviews</span></div>
     <p class="cap" style="padding:0 16px">Every director, averaged</p>${X.rows.slice(0, C.questions.director.length).map(bar).join("")}
     <p class="cap" style="padding:0 16px">The president</p>${X.rows.slice(C.questions.director.length).map(bar).join("")}
-    <p class="cap" style="padding:0 16px">The board as a whole · ${X.boardAnswered} answered</p>${X.board.map(bar).join("")}
-    ${X.boardComments.length ? `<div class="del"><b>${esc(C.questions.boardComment.text)}</b>${X.boardComments.map((x) => `\n“${esc(x)}”`).join("")}</div>` : ""}
-    ${X.executive?.length ? `<p class="cap" style="padding:0 16px">The executive as a whole</p>${X.executive.map(bar).join("")}` : ""}</div>
+    ${X.board.length ? `<p class="cap" style="padding:0 16px">The board as a whole · ${X.boardAnswered} answered</p>${X.board.map(bar).join("")}` : ""}
+    ${X.boardComments.length && C.questions.boardComment ? `<div class="del"><b>${esc(C.questions.boardComment.text)}</b>${X.boardComments.map((x) => `\n“${esc(x)}”`).join("")}</div>` : ""}
+    ${X.executive?.length ? `<p class="cap" style="padding:0 16px">The executive as a whole · ${X.boardAnswered} answered</p>${X.executive.map(bar).join("")}` : ""}</div>
     <p class="hint">No individual scores here. An average shows once ${floor} or more answered.</p>`;
 }
 
