@@ -38,8 +38,14 @@ export const QUESTIONS = {
     { id: "meetings", title: "Runs meetings well", text: "Runs meetings so every view is heard and decisions are clear." },
     { id: "direction", title: "Keeps the focus", text: "Keeps the board focused on ONGIA's direction and priorities." },
     { id: "include", title: "Includes directors", text: "Brings directors into decisions and uses their strengths." },
+  ],
+  // Andrew, 29 Nov 2026: the president keeps only what is the chair's alone; what the president, VP and executive
+  // officer share is rated once, as a team, beside the board as a whole. "Holds to the rules" was dropped.
+  executive: [
+    { id: "informed", title: "Keeps the board informed", text: "The board hears what it needs between meetings, with no surprises." },
+    { id: "authority", title: "Stays within its authority", text: "Acts on what the board approved, and brings big decisions back to the board." },
+    { id: "done", title: "Gets things done", text: "Follows through on board decisions between meetings." },
     { id: "steward", title: "Looks after ONGIA", text: "Looks after ONGIA's finances, partnerships and reputation responsibly." },
-    { id: "account", title: "Holds to the rules", text: "Holds everyone, themselves included, to the bylaws and policies, and asks for feedback." },
   ],
   comment: { id: "note", text: "Optional: one thing they do well, or could do more of." },
   presidentComments: [{ id: "strength", text: "What are the president's main strengths?" }, { id: "improve", text: "How could the president improve?" }],
@@ -137,6 +143,9 @@ export function freshWording(c) {
     if (Array.isArray(qs) && Array.isArray(now)) qs.forEach((q) => { const n = now.find((x) => x.id === q.id); if (n) Object.assign(q, n.title ? { title: n.title } : {}, { text: n.text }); });
     else if (qs?.id && now?.id === qs.id) Object.assign(qs, { text: now.text }, now.title ? { title: now.title } : {});
   }
+  // The president's questions and the executive's follow the current list too (Andrew, 29 Nov 2026).
+  c.questions.president = JSON.parse(JSON.stringify(QUESTIONS.president));
+  c.questions.executive ??= JSON.parse(JSON.stringify(QUESTIONS.executive));
   // A written self-review question added since it opened joins too (never a rated one: those who sent already
   // couldn't answer it).
   const have = new Map(c.questions.self.map((q) => [q.id, q]));
@@ -261,7 +270,7 @@ export async function sendBoard(c, email, body, today = todayIso()) {
   if (phaseOf(c, today) !== "peer") return { error: "The peer round isn't open.", status: 409 };
   const done = await getDone(c, email);
   if (done.board) return { error: "You've already sent this part.", status: 409 };
-  const r = cleanRatings(c.questions.board, body.ratings);
+  const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings);
   if (r.error) return { error: r.error, status: 400 };
   await putMeta(doneKey(c, email), { ...done, board: true });
   await putMeta(`review:board:${c.id}:${rand()}`, { ratings: r.ratings, comment: words(body.comment, 1200) });
@@ -324,10 +333,11 @@ export async function resultsOf(c) {
   const bkeys = await listMetaKeys(`review:board:${c.id}:`);
   const B = (await Promise.all(bkeys.map((k) => getMeta(k)))).filter(Boolean);
   const boardRows = c.questions.board.map((q) => { const v = B.map((r) => r.ratings?.[q.id]).filter((x) => typeof x === "number"); return { id: q.id, title: q.title, n: v.length, avg: v.length >= FLOOR ? avg(v) : null }; });
+  const execRows = (c.questions.executive ?? []).map((q) => { const v = B.map((r) => r.ratings?.[q.id]).filter((x) => typeof x === "number"); return { id: q.id, title: q.title, n: v.length, avg: v.length >= FLOOR ? avg(v) : null }; });
   const said = B.map((r) => r.comment).filter(Boolean);
   const progress = await progressOf(c);
   const owed = progress.reduce((n, p) => n + p.peersOwed, 0), sent = progress.reduce((n, p) => n + p.peersSent, 0);
-  return { rows, board: boardRows, boardComments: said.length >= FLOOR ? shuffle(said) : [], boardAnswered: B.length,
+  return { rows, board: boardRows, executive: execRows, boardComments: said.length >= FLOOR ? shuffle(said) : [], boardAnswered: B.length,
     completion: { selves: progress.filter((p) => p.self).length, directors: progress.length, reviews: sent, reviewsOwed: owed } };
 }
 
@@ -384,6 +394,6 @@ export async function makeSample(by, testers) {
       await putMeta(`review:rate:${c.id}:${keyOf(d.email)}:${rand()}`, { ratings, comments });
     }
   }
-  for (let i = 0; i < directors.length; i++) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: { decisions: 3 + (i % 3), chance: 2 + (i % 4) }, comment: ["Send papers a week ahead.", "More time on strategy, less on updates.", "", "Pair new directors with a mentor."][i % 4] });
+  for (let i = 0; i < directors.length; i++) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: { decisions: 3 + (i % 3), chance: 2 + (i % 4), informed: 3 + (i % 2), authority: 4, done: 3 + (i % 3), steward: 4 - (i % 2) }, comment: ["Send papers a week ahead.", "More time on strategy, less on updates.", "", "Pair new directors with a mentor."][i % 4] });
   return c;
 }

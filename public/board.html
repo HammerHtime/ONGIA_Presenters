@@ -206,9 +206,9 @@ function cycleView(C) {
       <div class="row"><span class="n"><b>Your self-review</b></span><span class="st ${s?.sentAt ? "ok" : C.phase === "scheduled" || C.phase === "closed" ? "mu" : "wt"}">${s?.sentAt ? `Sent ✓ ${fmt(s.sentAt)}` : s ? "Draft, not sent" : "Not started"}</span>
         ${C.phase === "scheduled" ? "<span></span>" : `<a class="mini ${s?.sentAt ? "" : "gold"}" href="#/c/${C.id}/self">${s?.sentAt ? "See it" : s ? "Finish" : "Start"}</a>`}</div>
       ${M.peers.map((p) => { const draft = store.get(draftKey(C.id, p.key));
-        return `<div class="row"><span class="n">${esc(p.name)}${p.president ? " <small>President · 12 questions</small>" : ""}</span><span class="st ${p.sent ? "ok" : draft ? "wt" : "mu"}">${p.sent ? "Sent ✓" : draft ? "Saved here, not sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
+        return `<div class="row"><span class="n">${esc(p.name)}${p.president ? ` <small>President · ${C.questions.director.length + C.questions.president.length} questions</small>` : ""}</span><span class="st ${p.sent ? "ok" : draft ? "wt" : "mu"}">${p.sent ? "Sent ✓" : draft ? "Saved here, not sent" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
           ${p.sent || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/peer/${p.key}">${draft ? "Finish" : "Start"}</a>`}</div>`; }).join("")}
-      <div class="row"><span class="n"><b>The board as a whole</b> <small>3 questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent ✓" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
+      <div class="row"><span class="n"><b>The board and the executive</b> <small>${C.questions.board.length + (C.questions.executive?.length ?? 0) + 1} questions</small></span><span class="st ${M.board ? "ok" : "mu"}">${M.board ? "Sent ✓" : peerOpen ? "Not started" : `From ${fmt(C.peerOpens)}`}</span>
         ${M.board || !peerOpen ? "<span></span>" : `<a class="mini gold" href="#/c/${C.id}/board">Start</a>`}</div>
       ${M.released ? `<div class="row"><span class="n"><b>Your report</b></span><span class="st ok">Released</span><a class="mini gold" href="#/c/${C.id}/report/${M.released}">Read it</a></div>` : ""}
     </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the board questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
@@ -318,10 +318,12 @@ function boardView(C) {
   ROOT.innerHTML = `${back(`#/c/${C.id}`, "Your review")}<div class="card"><div class="sum"><span><b>The board as a whole</b></span></div>
     ${C.questions.board.map((q) => qHtml(q, null, C.scale)).join("")}
     <div class="q"><div class="t">${esc(C.questions.boardComment.text)}</div><textarea id="bc"></textarea><p class="hint">Shown word for word, without your name.</p></div>
+    ${C.questions.executive?.length ? `<div class="q" style="background:var(--sunk)"><div class="t"><b>The executive as a whole</b>: the president, vice president and executive officer, as a team.</div></div>
+    ${C.questions.executive.map((q) => qHtml(q, null, C.scale)).join("")}` : ""}
     <div class="foot"><button class="btn gold" id="send" type="button">Send</button></div></div>`;
   wireScale(ROOT, vals, C.scale);
   $("send").onclick = async () => {
-    const missing = C.questions.board.find((q) => vals[q.id] === undefined);
+    const missing = [...C.questions.board, ...(C.questions.executive ?? [])].find((q) => vals[q.id] === undefined);
     if (missing) { toast(`Answer "${missing.title}".`, true); return; }
     try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc").value } }); location.hash = `#/c/${C.id}/sent/board`; }
     catch (x) { toast(x.message, true); }
@@ -369,7 +371,8 @@ async function resultsView(C) {
     <p class="cap" style="padding:0 16px">Every director, averaged</p>${X.rows.slice(0, C.questions.director.length).map(bar).join("")}
     <p class="cap" style="padding:0 16px">The president</p>${X.rows.slice(C.questions.director.length).map(bar).join("")}
     <p class="cap" style="padding:0 16px">The board as a whole · ${X.boardAnswered} answered</p>${X.board.map(bar).join("")}
-    ${X.boardComments.length ? `<div class="del"><b>${esc(C.questions.boardComment.text)}</b>${X.boardComments.map((x) => `\n“${esc(x)}”`).join("")}</div>` : ""}</div>
+    ${X.boardComments.length ? `<div class="del"><b>${esc(C.questions.boardComment.text)}</b>${X.boardComments.map((x) => `\n“${esc(x)}”`).join("")}</div>` : ""}
+    ${X.executive?.length ? `<p class="cap" style="padding:0 16px">The executive as a whole</p>${X.executive.map(bar).join("")}` : ""}</div>
     <p class="hint">No individual scores here. An average shows once ${floor} or more answered.</p>`;
 }
 
