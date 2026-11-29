@@ -93,7 +93,6 @@ await p.close();
 p = await open(PHONE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
 await go(p, `#/c/${cid}/self`);
 await p.locator('textarea[data-a="delivered"]').fill("Reviewed every contract this year; drafted the conflict-of-interest policy.");
-await p.locator('textarea[data-a="grow"]').fill("Brought in a new sponsor contact and two presenters for the spring training.");
 for (const q of ["prep", "follow", "beyond", "goals26"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 ok("the scale says what each number means", /4 · Strong: does this well consistently/.test(await p.locator('[data-w="prep"]').innerText()));
 ok("44px tap targets on a phone", (await p.locator('[data-q="prep"][data-v="4"]').boundingBox()).height >= 44);
