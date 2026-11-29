@@ -43,7 +43,7 @@ export function openMessage(c, d) {
     "This year's board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for the year ahead. The aim is to help each of us do better.",
     `Start with your self-review: what you delivered, where you fell short, and what you'll commit to. It takes about 15 minutes. Please send it by <b>${esc(day(dayBefore(c.peerOpens)))}</b>.`,
     peers ? `On ${esc(day(c.peerOpens))} you'll get a second email asking you to review ${whom(c, d)}. It's ${RATINGS(c)} quick ratings${peers === 1 ? " and takes about 2 minutes" : " per person, about 2 minutes each"}.`
-      : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. You'll still answer a few questions about the board and the executive as a whole.",
+      : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. You'll still answer a few questions about the executive as a whole.",
     peers ? ANON : "",
     testNote(c),
   ], "Start my self-review");
@@ -54,8 +54,8 @@ export function peerMessage(c, d) {
   const peers = peersOf(c, d.email).length;
   const one = peers === 1 ? first(peersOf(c, d.email)[0].name) : "";
   return message(c, d, `Board review ${c.year}: ${one ? `review ${one}` : "review your colleagues"}`, one ? `Time to review ${one}` : "Time to review your colleagues", [
-    peers ? `The self-review week is over. You can now review ${whom(c, d)} and answer a few questions about the board and the executive as a whole.`
-      : "The self-review week is over. You can now answer a few questions about the board and the executive as a whole.",
+    peers ? `The self-review week is over. You can now review ${whom(c, d)} and answer a few questions about the executive as a whole.`
+      : "The self-review week is over. You can now answer a few questions about the executive as a whole.",
     peers ? `${peers === 1 ? "It's" : "Each colleague is"} ${RATINGS(c)} quick ratings and an optional comment, about 2 minutes. Where you haven't had enough contact with someone to judge, choose —. You can stop and pick up later on the same phone or computer.` : "",
     `Please finish by <b>${esc(day(c.closes))}</b>.`,
     peers ? ANON : "",

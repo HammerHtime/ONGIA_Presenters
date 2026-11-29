@@ -57,7 +57,7 @@ await p.screenshot({ path: `${D}boardreview-report-phone.png`, fullPage: true })
 await p.locator("a.back").click(); await p.waitForTimeout(800);
 await p.locator("a", { hasText: "Board-wide results" }).click(); await p.waitForTimeout(1000);
 text = await p.locator("main").innerText();
-ok("board-wide results: no individual scores, the board as a whole", /Board-wide/.test(text) && /board as a whole/i.test(text) && !/Alex Morgan/.test(text), text.slice(0, 500));
+ok("board-wide results: no individual scores, and no board-as-a-whole section", /Board-wide/.test(text) && !/board as a whole/i.test(text) && !/Alex Morgan/.test(text), text.slice(0, 500));
 ok("…and the executive as a whole", /executive as a whole/i.test(text) && /Keeps the board informed/.test(text));
 ok("no page errors (president)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
@@ -150,14 +150,14 @@ await p.locator("a", { hasText: "Back to your review" }).click(); await p.waitFo
 ok("…back on the list as Sent ✓, the draft gone", /Sent ✓/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ongia-rv-draft:")))));
 await p.locator(`a[href="#/c/${pid}/board"]`).click(); await p.waitForTimeout(1000);
 text = await p.locator("main").innerText();
-ok("the board part: the board's questions, then the executive as a team", /The executive as a whole/.test(text) && /Stays within its authority/.test(text) && (await p.locator(".q .scale").count()) === 6, text.slice(0, 400));
-for (const q of ["decisions", "chance", "informed", "authority", "done"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
+ok("the last part: the executive as a team, four questions, no board-as-a-whole", /The executive as a whole/.test(text) && /Stays within its authority/.test(text) && !/Good decisions/.test(text) && (await p.locator(".q .scale").count()) === 4, text.slice(0, 400));
+for (const q of ["informed", "authority", "done"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 await p.locator("#send").click(); await p.waitForTimeout(600);
 ok("…every executive question must be answered", /Answer "Looks after ONGIA"/.test(await p.locator(".toast").innerText()));
 await p.locator('[data-q="steward"][data-v="4"]').click();
 await p.screenshot({ path: `${D}boardreview-board-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
-ok("…sent: the confirmation page", /Your review of the board is in/.test(await p.locator("main").innerText()));
+ok("…sent: the confirmation page", /Your review of the executive is in/.test(await p.locator("main").innerText()));
 ok("no page errors (peer)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 
