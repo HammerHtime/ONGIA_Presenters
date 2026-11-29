@@ -46,7 +46,7 @@ await p.locator("#sample").click(); await p.waitForTimeout(1500);
 let text = await p.locator("main").innerText();
 ok("a sample opens: made-up names, closed, every director's progress", /every name and answer here is made up/.test(text) && /Alex Morgan/.test(text) && /Robin Ashe/.test(text), text.slice(0, 400));
 // Participation counts for everyone (Andrew 26 Nov 2026): self-review, colleagues rated out of owed, board questions.
-ok("progress shows how much each person did, never answers", /Self ✓ · 8\/8 · Board ✓/.test(text) && /Counts only: nobody can see who rated whom/.test(text) && !/Brings new sponsors/.test(text), text.slice(0, 500));
+ok("progress shows how much each person did, never answers", /Self ✓ · 8\/8 · Exec ✓/.test(text) && /Counts only: nobody can see who rated whom/.test(text) && !/Brings new sponsors/.test(text), text.slice(0, 500));
 ok("nothing scrolls sideways on a phone", !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
 await p.screenshot({ path: `${D}boardreview-progress-phone.png`, fullPage: true });
 await p.locator(".row", { hasText: "Alex Morgan" }).locator("a", { hasText: "Report" }).click(); await p.waitForTimeout(1000);
@@ -72,12 +72,13 @@ ok("the VP starts on the committee; the president can't be on it", await p.locat
 await p.locator('[data-cm="j.healy@ongia.ca"]').check();
 // The review counts days in Toronto, as the server does.
 const day = (n) => new Date(Date.now() + n * 86400e3).toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
-await p.locator("#d1").fill(day(0)); await p.locator("#d2").fill(day(7)); await p.locator("#d3").fill(day(21));
+ok("no dates to set but an optional self-review date (Andrew, 29 Nov 2026)", await p.locator("#d2").count() === 0 && await p.locator("#d3").count() === 0 && /stays open until you close it/.test(await p.locator("main").innerText()));
+await p.locator("#d1").fill(day(7));
 await p.screenshot({ path: `${D}boardreview-new-wide.png`, fullPage: true });
 await p.locator("#go").click(); await p.waitForTimeout(1500);
 ok("it asks before emailing the directors", p.popups.some((m) => /email the 2 directors/.test(m)), p.popups.join(" | "));
 text = await p.locator("main").innerText();
-ok("the test review opens on the self-review week", /A test review/.test(text) && /self-review week/.test(text) && /Your self-review/.test(text), text.slice(0, 300));
+ok("the test review is open, with the self-review date", /A test review/.test(text) && /open · self-reviews by/.test(text) && /Your self-review/.test(text), text.slice(0, 300));
 const cid = decodeURIComponent((await p.evaluate(() => location.hash)).split("/")[2]);
 await p.close();
 
@@ -105,24 +106,29 @@ ok("Save says plainly it's a draft, not sent", /Saved as a draft. Not sent yet./
 await p.screenshot({ path: `${D}boardreview-self-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
 text = await p.locator("main").innerText();
-ok("sent: a page that says Sent, it's in, and when the peer round comes", p.popups.some((m) => /can't be changed/.test(m)) && /✓/.test(text) && /Your self-review is in/.test(text) && /link to review your colleagues/.test(text), text.slice(0, 300));
+ok("sent: a page that says Sent, it's in, and when the peer round comes", p.popups.some((m) => /can't be changed/.test(m)) && /✓/.test(text) && /Your self-review is in/.test(text) && /You'll get an email as each colleague/.test(text), text.slice(0, 300));
 await p.screenshot({ path: `${D}boardreview-sent-phone.png`, fullPage: true });
 await p.locator("a", { hasText: "Back to your review" }).click(); await p.waitForTimeout(1000);
 ok("…and back on the list it reads Sent ✓", /Sent ✓/.test(await p.locator(".row", { hasText: "Your self-review" }).innerText()));
 ok("no page errors (VP's self-review)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 
-// The peer round: a review with past dates, then the president reviews the VP.
-const sid = cid;
-await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(sid)}`, { headers: { "x-review-key": issueReviewSession({ email: "president@ongia.ca", name: "Andrew Hammond" }) } });
-const { getCycle, putCycle, keyOf } = await import(REPO + "netlify/functions/lib/review.mjs");
-// The test server keeps its records in its own process, so the dates move through a second sample-free route: re-create with past dates.
-p = await open(WIDE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
-await go(p, "#/new");
-await p.locator('[data-cm="j.healy@ongia.ca"]').check();
-await p.locator("#d1").fill(day(-8)); await p.locator("#d2").fill(day(-1)); await p.locator("#d3").fill(day(10));
-await p.locator("#go").click(); await p.waitForTimeout(1500);
-const pid = decodeURIComponent((await p.evaluate(() => location.hash)).split("/")[2]);
+// No dates: the president can't review the VP until his own self-review is in; then she's Ready.
+const { keyOf } = await import(REPO + "netlify/functions/lib/review.mjs");
+const pid = cid;
+p = await open(PHONE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
+await go(p, `#/c/${pid}`);
+text = await p.locator("main").innerText();
+ok("before his own self-review, the VP's review waits: After your self-review", /After your self-review/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).count() === 0, text.slice(0, 400));
+const pres = { "x-review-key": issueReviewSession({ email: "president@ongia.ca", name: "Andrew Hammond" }), "content-type": "application/json" };
+const early = await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(pid)}&peer=${keyOf("vp_operations@ongia.ca")}`, { headers: pres });
+ok("…and the desk refuses it too", early.status === 409);
+const presRatings = Object.fromEntries(["prep", "follow", "beyond", "goals26", "meetings", "direction", "followup"].map((k) => [k, 4]));
+const sentSelf = await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(pid)}&self=1`, { method: "POST", headers: pres, body: JSON.stringify({ answers: { delivered: "Ran the summit.", goals: "Grew membership in three provinces." }, ratings: presRatings, send: true }) });
+ok("the president sends his self-review", sentSelf.status === 200);
+await p.reload(); await p.waitForTimeout(1500);
+ok("…and now the VP reads Ready, with Start", /Ready/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()));
+await p.screenshot({ path: `${D}boardreview-ready-phone.png`, fullPage: true });
 await p.close();
 p = await open(PHONE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
 await go(p, `#/c/${pid}`);
@@ -130,7 +136,7 @@ text = await p.locator("main").innerText();
 ok("in the peer round, each colleague has Start", /Jacqulyn Taylor/.test(text) && await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).count() === 1, text.slice(0, 400));
 await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).click(); await p.waitForTimeout(1000);
 text = await p.locator("main").innerText();
-ok("reviewing a colleague: the facts, what they delivered (none yet), the Director review section with 4 questions in Andrew's words, no comment box", /on the desk/.test(text) && /No self-review submitted/.test(text) && /Director review/.test(text) && /How reliably does Jacqulyn follow through on commitments\?/.test(text) && !/this director/.test(text) && /Consider whether they complete the work/.test(text) && (await p.locator(".q .scale").count()) === 4 && (await p.locator("textarea[data-c]").count()) === 0, text.slice(0, 500));
+ok("reviewing a colleague: the facts, what they delivered and did toward the 2026 goals, in their words, the Director review section with 4 questions in Andrew's words, no comment box", /on the desk/.test(text) && /Reviewed every contract this year/.test(text) && /What I did toward the 2026 goals/.test(text) && /Spoke at two police conferences/.test(text) && /Director review/.test(text) && /How reliably does Jacqulyn follow through on commitments\?/.test(text) && !/this director/.test(text) && /Consider whether they complete the work/.test(text) && (await p.locator(".q .scale").count()) === 4 && (await p.locator("textarea[data-c]").count()) === 0, text.slice(0, 500));
 await p.locator('[data-q="prep"][data-v="5"]').click(); await p.locator('[data-q="follow"][data-v="na"]').click();
 ok("choosing — opens a box asking why", await p.locator('textarea[data-why="follow"]').count() === 1);
 await p.locator('[data-q="follow"][data-v="4"]').click();

@@ -4,9 +4,9 @@ import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
   isCommittee, isPresidentOf, peersOf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
-  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf,
+  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle,
 } from "./lib/review.mjs";
-import { openMail, remindOne, releaseMail } from "./lib/reviewmail.mjs";
+import { openMail, remindOne, releaseMail, readyMail } from "./lib/reviewmail.mjs";
 import { reportPdf } from "./lib/reviewpdf.mjs";
 
 /**
@@ -90,6 +90,7 @@ export default async (req) => {
     if (!me) return fail("You aren't in this review.", 403);
     const target = peersOf(c, who.email).find((d) => keyOf(d.email) === pk);
     if (!target) return fail("That isn't one of the colleagues you review.", 404);
+    if (c.rolling && phaseOf(c) === "open" && !(await getDone(c, who.email)).peers.includes(pk)) { const r = await readyToReview(c, who.email, target); if (r) return fail(r, 409); }
     const self = await getSelf(c, target.email);
     const done = await getDone(c, who.email);
     return json({ name: target.name, key: pk, president: isPresidentOf(c, target.email), sent: done.peers.includes(pk), phase: phaseOf(c),
@@ -101,7 +102,22 @@ export default async (req) => {
       facts: await factsOf(c, target.email), questions: questionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
   }
   if (req.method === "POST" && pk) { const r = await sendPeer(c, who.email, pk, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
-  if (req.method === "POST" && q("self")) { const r = await saveSelf(c, who.email, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
+  if (req.method === "POST" && q("self")) {
+    const r = await saveSelf(c, who.email, await req.json().catch(() => ({})));
+    if (r.error) return fail(r.error, r.status);
+    // A review with no dates: the moment a self-review is sent, everyone who reviews this director is told (Andrew,
+    // 29 Nov 2026: "everyone should get notified that board member A … is looking for their review").
+    if (c.rolling && r.self?.sentAt) r.mail = await readyMail(c, me).catch((e) => ({ error: e.message }));
+    return json(r);
+  }
+  if (req.method === "POST" && q("close")) {
+    if (!manage) return fail("Only the president and the VP can close a review.", 403);
+    if (!c.rolling) return fail("This review closes on its date.", 409);
+    if (c.closedAt) return fail("This review is already closed.", 409);
+    await closeCycle(c, who.email);
+    console.log(`review: cycle ${c.id} closed by ${who.email}`);
+    return json({ closed: true });
+  }
   if (req.method === "POST" && q("board")) { const r = await sendBoard(c, who.email, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
 
   const rk = q("report");
@@ -179,7 +195,7 @@ async function home(who, manage) {
   const tester = t.emails.map((e) => e.toLowerCase()).includes(who.email.toLowerCase());
   const cycles = (await listCycles()).filter((c) => (c.sample ? tester : manage || directorOf(c, who.email) || isCommittee(c, who.email)));
   return json({ me: { email: who.email, name: who.name, manage, tester }, open: !!t.open,
-    cycles: cycles.map((c) => ({ id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase: phaseOf(c), selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
+    cycles: cycles.map((c) => ({ id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase: phaseOf(c), rolling: !!c.rolling, selfBy: c.selfBy ?? "", selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
       directors: c.directors.length, mine: !!directorOf(c, who.email), committee: isCommittee(c, who.email) })),
     roster: manage ? ((await getRoster()) ?? []).map((m) => ({ email: m.email, name: m.name, role: m.role ?? "", review: m.review === true, firstYear: m.firstYear === true })) : undefined, testers: manage ? t : undefined, roles: manage ? await rolesOf() : undefined });
 }
@@ -187,14 +203,17 @@ async function home(who, manage) {
 /** A cycle as this person may see it. */
 async function cycleView(c, who, { me, committee, president, manage }) {
   const phase = phaseOf(c);
-  const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
+  const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, rolling: !!c.rolling, selfBy: c.selfBy ?? "", closedAt: c.closedAt ?? null, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
     committee: c.committeeNames ?? c.directors.filter((d) => isCommittee(c, d.email)).map((d) => d.name), president: c.directors.find((d) => isPresidentOf(c, d.email))?.name ?? "",
     roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR };
   if (me) {
     const [self, done] = await Promise.all([getSelf(c, who.email), getDone(c, who.email)]);
-    out.mine = { firstYear: !!me.firstYear, self: self ? { answers: self.answers, ratings: self.ratings, sentAt: self.sentAt ?? null } : null,
+    const peers = peersOf(c, who.email);
+    const theirs = await Promise.all(peers.map((d) => getSelf(c, d.email)));
+    out.mine = { firstYear: !!me.firstYear, self: self ? { answers: self.answers, ratings: self.ratings, why: self.why ?? {}, sentAt: self.sentAt ?? null } : null,
       selfQuestions: questionsFor(c, me), board: done.board,
-      peers: peersOf(c, who.email).map((d) => ({ key: keyOf(d.email), name: d.name, president: isPresidentOf(c, d.email), sent: done.peers.includes(keyOf(d.email)) })),
+      // ready: their self-review is in, so (once mine is too) I can review them now.
+      peers: peers.map((d, i) => ({ key: keyOf(d.email), name: d.name, president: isPresidentOf(c, d.email), sent: done.peers.includes(keyOf(d.email)), ready: !!theirs[i]?.sentAt })),
       released: c.released?.[keyOf(who.email)] ? keyOf(who.email) : null };
   }
   if (committee || president) out.progress = await progressOf(c);

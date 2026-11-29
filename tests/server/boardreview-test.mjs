@@ -182,6 +182,29 @@ const om = M.openMessage(c, R.directorOf(c, E("d1")));
 ok("the opening email: self-review first, the date, the peer round, and that ratings are anonymous", /self-review/.test(om.text) && /about 15 minutes/.test(om.text) && /saved without your name/.test(om.text) && !/\n\n\n/.test(om.text) && om.subject === "Board review 2027: your self-review");
 ok("a first-year director's says they won't rate or be rated", /first year/.test(M.openMessage(c, d5).text));
 
+// Andrew, 29 Nov 2026: no dates. Each director opens for review when their self-review is in; the president closes it.
+{
+  const cr = { ...c, id: `${c.id}-r`, rolling: true, selfBy: "", closedAt: null, selfOpens: day(0), peerOpens: "", closes: "" };
+  await R.putCycle(cr);
+  const peer = (who, of, body = { ratings: rate7(4) }) => call(E(who), `?cycle=${cr.id}&peer=${R.keyOf(E(of))}`, "POST", body);
+  ok("a review with no dates is open from the start", R.phaseOf(cr) === "open");
+  const before = await peer("d2", "d1");
+  ok("you can't review a colleague before your own self-review is in", before.status === 409 && /your own self-review first/.test(JSON.stringify(before)));
+  const sent = await call(E("d2"), `?cycle=${cr.id}&self=1`, "POST", selfBody(4));
+  ok("sending a self-review tells everyone who reviews that director", sent.status === 200 && sent.mail && (await S.getMeta(`review:mail:${cr.id}`))?.ready?.[R.keyOf(E("d2"))] !== undefined);
+  ok("…which is every colleague but first-years and themselves", R.reviewersOf(cr, R.directorOf(cr, E("d2"))).every((x) => x.email !== E("d2") && !x.firstYear) && R.reviewersOf(cr, R.directorOf(cr, E("d2"))).length === cr.directors.filter((x) => !x.firstYear).length - 1);
+  const notYet = await peer("d2", "d1");
+  ok("…and a colleague whose self-review isn't in can't be reviewed yet", notYet.status === 409 && /hasn't sent their self-review/.test(JSON.stringify(notYet)));
+  await call(E("d1"), `?cycle=${cr.id}&self=1`, "POST", selfBody(4));
+  ok("once both are in, the review goes", (await peer("d2", "d1")).status === 200);
+  const msg = M.readyMessage(cr, R.directorOf(cr, E("d3")), R.directorOf(cr, E("d1")), false);
+  ok("the email names who is ready, and asks for your own self-review first if it isn't in", /D1 is ready for your review/.test(msg.subject) && /Send your own first, and then you can review D1/.test(msg.text) && !/review D1 now/.test(msg.text) && !/\n\n\n/.test(msg.text));
+  ok("the opening email has no peer-round date", !/second email|On .* you'll get/.test(M.openMessage(cr, R.directorOf(cr, E("d1"))).text) && /You'll get an email each time a colleague is ready/.test(M.openMessage(cr, R.directorOf(cr, E("d1"))).text));
+  ok("only the president or VP can close it", (await call(E("d3"), `?cycle=${cr.id}&close=1`, "POST")).status === 403);
+  ok("the president closes it", (await call(E("pres"), `?cycle=${cr.id}&close=1`, "POST")).status === 200 && R.phaseOf(await R.getCycle(cr.id)) === "closed");
+  ok("after closing, no more reviews", (await peer("d1", "d2")).status === 409);
+}
+
 // Andrew, 28 Nov 2026: an open review picks up reworded questions; a closed one keeps what it ran with.
 {
   const R = await import("../../netlify/functions/lib/review.mjs");
