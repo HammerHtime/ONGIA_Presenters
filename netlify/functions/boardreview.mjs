@@ -97,7 +97,8 @@ export default async (req) => {
       delivered: self?.sentAt ? self.answers.delivered : null,
       // …and how they helped ONGIA grow, beside the rating for it (Andrew 26 Nov 2026).
       grew: self?.sentAt ? self.answers.grow ?? null : null,
-      facts: await factsOf(c, target.email), questions: questionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments : [])], scale: SCALE });
+      goals: self?.sentAt ? self.answers.goals ?? null : null,
+      facts: await factsOf(c, target.email), questions: questionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
   }
   if (req.method === "POST" && pk) { const r = await sendPeer(c, who.email, pk, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
   if (req.method === "POST" && q("self")) { const r = await saveSelf(c, who.email, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }

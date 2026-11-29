@@ -22,33 +22,27 @@ export const SCALE = { 5: "Outstanding: a model for the board", 4: "Strong: does
 
 /** The questions, kept on each cycle when it opens so a later year can change the wording without rewriting old reports. */
 export const QUESTIONS = {
+  // Andrew, 29 Nov 2026: "ONGIA 2026 Anonymous Peer Review", his wording. Each question is asked as written, with
+  // what to consider under it; the title is the short name used in reports and reminders.
   director: [
-    { id: "prep", title: "Prepared and engaged", text: "On time for meetings (camera on when virtual), has read the materials beforehand, and stays attentive and engaged." },
-    { id: "follow", title: "Follows through", text: "Does what they say they'll do, on time." },
-    { id: "beyond", title: "Beyond meetings", text: "Helps with events, training or committee work between meetings." },
-    { id: "voice", title: "Speaks up and listens", text: "Asks useful questions, raises a different view, and respects others'." },
-    { id: "decide", title: "Supports decisions", text: "Supports board decisions once they're made." },
-    { id: "trust", title: "Keeps confidences", text: "Keeps board matters confidential and declares conflicts of interest." },
-    { id: "ambassador", title: "Represents ONGIA", text: "Represents ONGIA well with partners, agencies and the public." },
-    // Andrew 26 Nov 2026: "something like contributed to ONGIA growth … make the person explain what they did … examples".
-    // Colleagues rate it beside the person's own examples (the self-review's "grow" answer).
-    { id: "grow", title: "Helps ONGIA grow", text: "Helps ONGIA grow: new partners, agencies, presenters, members or opportunities." },
+    { id: "prep", title: "Prepared and contributes", text: "How well does this director show up prepared and contribute at meetings?", help: "Consider whether they arrive on time, review materials beforehand and take an active part in the discussion." },
+    { id: "follow", title: "Follows through", text: "How reliably does this director follow through on commitments?", help: "Consider whether they complete the work they agreed to take on by the agreed deadline." },
+    { id: "beyond", title: "Contributes between meetings", text: "How well does this director contribute between meetings?", help: "Consider the work they do in their portfolio, on committees, at events or on other agreed assignments." },
+    { id: "goals26", title: "Advances the 2026 goals", text: "How well does this director help advance ONGIA's 2026 goals?", help: "Consider their contribution to one or more of the three priorities: establishing ONGIA as the go-to centre, helping ONGIA grow or address gaps, and improving website resources and publications." },
   ],
   president: [
-    { id: "meetings", title: "Runs meetings well", text: "Runs meetings so every view is heard and decisions are clear." },
-    { id: "direction", title: "Keeps the focus", text: "Keeps the board focused on ONGIA's direction and priorities." },
-    { id: "include", title: "Includes directors", text: "Brings directors into decisions and uses their strengths." },
+    { id: "meetings", title: "Chairs meetings", text: "How effectively does the president chair meetings?", help: "Consider whether directors have a fair chance to speak and leave knowing what was decided." },
+    { id: "direction", title: "Leads strategic discussions", text: "How effectively does the president lead strategic discussions?", help: "Consider whether the president helps directors set clear priorities and keeps discussions focused on what ONGIA needs to achieve." },
+    { id: "followup", title: "Follows up on commitments", text: "How well does the president follow up on board commitments?", help: "Consider whether the president makes clear who is responsible for each action and checks progress." },
   ],
-  // Andrew, 29 Nov 2026: the president keeps only what is the chair's alone; what the president, VP and executive
-  // officer share is rated once, as a team, beside the board as a whole. "Holds to the rules" was dropped.
   executive: [
-    { id: "informed", title: "Keeps the board informed", text: "The board hears what it needs between meetings, with no surprises." },
-    { id: "authority", title: "Stays within its authority", text: "Acts on what the board approved, and brings big decisions back to the board." },
-    { id: "done", title: "Gets things done", text: "Follows through on board decisions between meetings." },
-    { id: "steward", title: "Looks after ONGIA", text: "Looks after ONGIA's finances, partnerships and reputation responsibly." },
+    { id: "priorities", title: "Sets clear priorities", text: "How well does the executive set clear strategic priorities for ONGIA?", help: "Consider whether the executive explains what it wants ONGIA to achieve and why those priorities matter." },
+    { id: "informed", title: "Keeps directors informed and involved", text: "How well does the executive keep directors informed and involved?", help: "Consider whether directors receive updates and information early enough to ask questions and contribute to decisions." },
+    { id: "forward", title: "Moves priorities forward", text: "How well does the executive move agreed priorities forward?", help: "Consider whether the executive turns priorities into action and keeps directors informed about progress or delays." },
   ],
-  comment: { id: "note", text: "Optional: one thing they do well, or could do more of." },
-  presidentComments: [{ id: "strength", text: "What are the president's main strengths?" }, { id: "improve", text: "How could the president improve?" }],
+  // One piece of written feedback, once, at the end (no comment box per colleague any more).
+  comment: null,
+  presidentComments: [],
   self: [
     { id: "delivered", text: "What did I deliver this year? Three examples." },
     // Andrew, 28 Nov 2026: what each director did toward the board's three pillars for 2026.
@@ -63,7 +57,7 @@ export const QUESTIONS = {
   // Andrew, 29 Nov 2026: "Remove the section of the board as a whole. Don't need those." The board part of the
   // review is now the executive's questions alone; reviews that ran with board questions keep them.
   board: [],
-  boardComment: null,
+  boardComment: { id: "feedback", text: "What's one specific thing a director, the president or the executive should keep doing or improve?", help: "Identify who the feedback is for and keep it to one or two sentences." },
 };
 
 const lc = (v) => String(v ?? "").trim().toLowerCase();
@@ -143,9 +137,7 @@ export function freshWording(c) {
     else if (qs?.id && now?.id === qs.id) Object.assign(qs, { text: now.text }, now.title ? { title: now.title } : {});
   }
   // The president's questions and the executive's follow the current list too (Andrew, 29 Nov 2026).
-  c.questions.president = JSON.parse(JSON.stringify(QUESTIONS.president));
-  c.questions.executive ??= JSON.parse(JSON.stringify(QUESTIONS.executive));
-  c.questions.board = []; c.questions.boardComment = null;
+  for (const g of ["director", "president", "executive", "board", "boardComment", "comment", "presidentComments"]) c.questions[g] = JSON.parse(JSON.stringify(QUESTIONS[g]));
   // A written self-review question added since it opened joins too (never a rated one: those who sent already
   // couldn't answer it).
   const have = new Map(c.questions.self.map((q) => [q.id, q]));
@@ -257,7 +249,7 @@ export async function sendPeer(c, email, revieweeKey, body, today = todayIso()) 
   if (done.peers.includes(revieweeKey)) return { error: "You've already sent your review of this colleague.", status: 409 };
   const r = cleanRatings(questionsFor(c, target), body.ratings);
   if (r.error) return { error: r.error, status: 400 };
-  const comments = Object.fromEntries([c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments : [])].map((q) => [q.id, words(body.comments?.[q.id], 1200)]).filter(([, v]) => v));
+  const comments = Object.fromEntries([c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean).map((q) => [q.id, words(body.comments?.[q.id], 1200)]).filter(([, v]) => v));
   // Marked done first: a second press, or a retry after a dropped connection, finds it and can't add a second rating.
   await putMeta(doneKey(c, email), { ...done, peers: [...done.peers, revieweeKey] });
   await putMeta(`review:rate:${c.id}:${revieweeKey}:${rand()}`, { ratings: r.ratings, comments });
@@ -273,7 +265,7 @@ export async function sendBoard(c, email, body, today = todayIso()) {
   const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings);
   if (r.error) return { error: r.error, status: 400 };
   await putMeta(doneKey(c, email), { ...done, board: true });
-  await putMeta(`review:board:${c.id}:${rand()}`, { ratings: r.ratings, comment: words(body.comment, 1200) });
+  await putMeta(`review:board:${c.id}:${rand()}`, { ratings: r.ratings, comment: c.questions.boardComment ? words(body.comment, 600) : "" });
   return { ok: true };
 }
 
@@ -314,7 +306,7 @@ export async function reportOf(c, email, { all = null, events = null } = {}) {
     const vals = mine.map((r) => r.ratings?.[q.id]).filter((v) => typeof v === "number");
     return { id: q.id, title: q.title, n: vals.length, avg: vals.length >= FLOOR ? avg(vals) : null, board: board(q.id), self: typeof self?.ratings?.[q.id] === "number" && self?.sentAt ? self.ratings[q.id] : null };
   });
-  const commentQs = [c.questions.comment, ...(isPresidentOf(c, email) ? c.questions.presidentComments : [])];
+  const commentQs = [c.questions.comment, ...(isPresidentOf(c, email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean);
   const comments = commentQs.map((q) => {
     const said = mine.map((r) => r.comments?.[q.id]).filter(Boolean);
     return { id: q.id, text: q.text, n: said.length, items: said.length >= FLOOR ? shuffle(said) : [] };
@@ -394,6 +386,6 @@ export async function makeSample(by, testers) {
       await putMeta(`review:rate:${c.id}:${keyOf(d.email)}:${rand()}`, { ratings, comments });
     }
   }
-  for (let i = 0; i < directors.length; i++) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: { decisions: 3 + (i % 3), chance: 2 + (i % 4), informed: 3 + (i % 2), authority: 4, done: 3 + (i % 3), steward: 4 - (i % 2) }, comment: ["Send papers a week ahead.", "More time on strategy, less on updates.", "", "Pair new directors with a mentor."][i % 4] });
+  for (let i = 0; i < directors.length; i++) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: { decisions: 3 + (i % 3), chance: 2 + (i % 4), priorities: 3 + (i % 2), informed: 4, forward: 3 + (i % 3) }, comment: ["Send papers a week ahead.", "More time on strategy, less on updates.", "", "Pair new directors with a mentor."][i % 4] });
   return c;
 }

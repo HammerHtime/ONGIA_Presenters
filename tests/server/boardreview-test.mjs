@@ -71,15 +71,15 @@ const made = await call(E("pres"), "?cycle=new", "POST", { year: 2027, selfOpens
 let c = await R.getCycle(made.cycle);
 ok("the cycle has all eight", c.directors.length === 8 && c.test === false);
 ok("a first-year director reviews nobody and isn't reviewed", R.peersOf(c, E("newbie")).length === 0 && !R.peersOf(c, E("d1")).some((d) => d.email === E("newbie")));
-ok("the president gets the extra questions; nobody else does", R.questionsFor(c, R.directorOf(c, E("pres"))).length === 11 && R.questionsFor(c, R.directorOf(c, E("d1"))).length === 8);
-ok("…they follow the role, not the name", R.questionsFor({ ...c, president: E("d1") }, R.directorOf(c, E("d1"))).length === 11 && R.questionsFor({ ...c, president: E("d1") }, R.directorOf(c, E("pres"))).length === 8);
+ok("the president gets the extra questions; nobody else does", R.questionsFor(c, R.directorOf(c, E("pres"))).length === 7 && R.questionsFor(c, R.directorOf(c, E("d1"))).length === 4);
+ok("…they follow the role, not the name", R.questionsFor({ ...c, president: E("d1") }, R.directorOf(c, E("d1"))).length === 7 && R.questionsFor({ ...c, president: E("d1") }, R.directorOf(c, E("pres"))).length === 4);
 
 // Week 1: self-reviews. Peers can't rate yet.
 const rate7 = (v) => Object.fromEntries(c.questions.director.map((q) => [q.id, v]));
 ok("no peer reviews in the self-review week", (await call(E("d1"), `?cycle=${c.id}&peer=${R.keyOf(E("d2"))}`, "POST", { ratings: rate7(4) })).status === 409);
 const selfBody = (v) => ({ answers: { delivered: "Ran the spring training.", grow: "Brought in two new agencies.", short: "Missed a meeting." }, ratings: rate7(v), send: true });
 // Helps ONGIA grow (Andrew 26 Nov 2026): a rating for colleagues, and the person's own examples, needed to send.
-ok("growth is one of the ratings", c.questions.director.some((q) => q.id === "grow" && q.title === "Helps ONGIA grow"));
+ok("the 2026 goals are one of the four ratings", c.questions.director.length === 4 && c.questions.director.some((q) => q.id === "goals26" && /2026 goals/.test(q.text)));
 { const r = await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", { ...selfBody(5), answers: { delivered: "Ran the spring training." } });
   ok("a self-review can't be sent without how they helped ONGIA grow", r.status === 400 && /helped ONGIA grow/.test(r.error ?? r.body?.error ?? JSON.stringify(r)), JSON.stringify(r).slice(0, 200)); }
 ok("sending a self-review needs every self-rating", (await call(E("d1"), `?cycle=${c.id}&self=1`, "POST", { answers: { delivered: "x" }, ratings: {}, send: true })).status === 400);
@@ -125,7 +125,7 @@ ok("someone with colleagues left is still owed a reminder", (await M.stillToDo(c
 const d5 = R.directorOf(c, E("newbie"));
 await call(E("newbie"), `?cycle=${c.id}&self=1`, "POST", selfBody(3));
 ok("the board part needs the executive questions too", (await call(E("newbie"), `?cycle=${c.id}&board=1`, "POST", { ratings: { decisions: 4, chance: 3 } })).status === 400);
-await call(E("newbie"), `?cycle=${c.id}&board=1`, "POST", { ratings: { decisions: 4, chance: 3, informed: 4, authority: 5, done: 3, steward: 4 }, comment: "More time on strategy." });
+await call(E("newbie"), `?cycle=${c.id}&board=1`, "POST", { ratings: { priorities: 4, informed: 5, forward: 3 }, comment: "The executive should send papers a week ahead." });
 ok("a director who has finished gets no more reminders", (await M.stillToDo(c, d5)) === null);
 ok("the board questions go once", (await call(E("newbie"), `?cycle=${c.id}&board=1`, "POST", { ratings: { decisions: 4, chance: 3 } })).status === 409);
 
@@ -139,10 +139,10 @@ const prep = rep?.rows.find((r) => r.id === "prep"), follow = rep?.rows.find((r)
 ok("the committee reads it: six raters, an average where five or more rated", rep.raters === 6 && follow.n === 6 && follow.avg === 3, JSON.stringify(follow));
 ok("— never counts: five ratings on preparation, averaged without it", prep.n === 5 && prep.avg === 3.2, JSON.stringify(prep));
 ok("their own rating sits beside it", follow.self === 5);
-ok("comments show, all six, in no fixed order", rep.comments[0].items.length === 6);
+ok("no comment box per colleague any more (one written feedback, at the end)", rep.comments.length === 0);
 ok("the report holds no reviewer", !/@/.test(JSON.stringify(rep.rows)) && !JSON.stringify(rep).includes("Vp Sample"));
 const rep2 = (await call(E("vp"), `?cycle=${c.id}&report=${R.keyOf(E("d2"))}`)).report;
-ok("with fewer than five raters, no average and no comments", rep2.rows.every((r) => r.avg === null) && rep2.comments.every((x) => x.items.length === 0));
+ok("with fewer than five raters, no average", rep2.rows.every((r) => r.avg === null));
 ok("the president reads the board-wide results", (await call(E("pres"), `?cycle=${c.id}&results=1`)).status === 200);
 ok("…but not a director's report", (await call(E("pres"), `?cycle=${c.id}&report=${R.keyOf(E("d1"))}`)).status === 403);
 ok("only the committee releases", (await call(E("d1"), `?cycle=${c.id}&release=${R.keyOf(E("d1"))}`, "POST")).status === 403);
@@ -168,7 +168,7 @@ ok("a sample is made", !!s.cycle);
 ok("a tester sees it", (await call(E("jh"), `?cycle=${s.cycle}`)).sample === true);
 ok("a director who isn't a tester doesn't", (await call(E("d1"), `?cycle=${s.cycle}`)).status === 404);
 const srep = await call(E("jh"), `?cycle=${s.cycle}&report=${R.keyOf("alex.morgan@example.invalid")}`);
-ok("its president's report has the extra questions and averages", srep.report?.rows.length === 11 && srep.report.rows.some((r) => r.avg !== null), JSON.stringify(srep).slice(0, 200));
+ok("its president's report has the extra questions and averages", srep.report?.rows.length === 7 && srep.report.rows.some((r) => r.avg !== null), JSON.stringify(srep).slice(0, 200));
 ok("only the president or VP can delete", (await call(E("jh"), `?cycle=${s.cycle}`, "DELETE")).status === 403);
 await call(E("pres"), `?cycle=${s.cycle}`, "DELETE");
 ok("deleting removes it and every answer", !(await R.getCycle(s.cycle)) && (await S.listMetaKeys(`review:rate:${s.cycle}:`)).length === 0);
@@ -183,12 +183,12 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   const R = await import("../../netlify/functions/lib/review.mjs");
   const old = (sel, clo) => ({ selfOpens: sel, peerOpens: sel, closes: clo, questions: { director: [{ id: "prep", title: "Prepared", text: "Attends meetings" }], self: [{ id: "portfolio", text: "How did my area of responsibility move forward?" }] } });
   const open = R.freshWording(old("2020-01-01", "2999-01-01"));
-  ok("an open review takes the new wording, by question id", open.questions.director[0].title === "Prepared and engaged" && /camera on/.test(open.questions.director[0].text) && /strengthen my portfolio/.test(open.questions.self.find((q) => q.id === "portfolio").text));
+  ok("an open review takes the new wording, by question id", open.questions.director[0].title === "Prepared and contributes" && /show up prepared/.test(open.questions.director[0].text) && open.questions.director.length === 4 && /strengthen my portfolio/.test(open.questions.self.find((q) => q.id === "portfolio").text));
   const closed = R.freshWording(old("2020-01-01", "2020-02-01"));
   ok("a closed review keeps the wording it ran with", closed.questions.director[0].title === "Prepared");
   ok("an open review gains the new 2026 goals question, second in the self-review", open.questions.self[1].id === "goals" && /Go-To Centre/.test(open.questions.self[1].text) && open.questions.self.some((q) => q.id === "portfolio"));
   ok("a closed review doesn't", !closed.questions.self.some((q) => q.id === "goals"));
-  ok("an open review takes the president's three and the executive's four", (() => { const x = R.freshWording({ ...old("2020-01-01", "2999-01-01"), questions: { ...old().questions, president: [{ id: "account", title: "Holds to the rules", text: "x" }] } }); return x.questions.president.map((q) => q.id).join() === "meetings,direction,include" && x.questions.executive.length === 4; })());
+  ok("an open review takes the president's three and the executive's four", (() => { const x = R.freshWording({ ...old("2020-01-01", "2999-01-01"), questions: { ...old().questions, president: [{ id: "account", title: "Holds to the rules", text: "x" }] } }); return x.questions.president.map((q) => q.id).join() === "meetings,direction,followup" && x.questions.executive.length === 3 && x.questions.boardComment.id === "feedback" && x.questions.comment === null; })());
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
