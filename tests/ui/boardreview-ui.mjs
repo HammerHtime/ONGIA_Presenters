@@ -130,7 +130,7 @@ text = await p.locator("main").innerText();
 ok("in the peer round, each colleague has Start", /Jacqulyn Taylor/.test(text) && await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).count() === 1, text.slice(0, 400));
 await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).click(); await p.waitForTimeout(1000);
 text = await p.locator("main").innerText();
-ok("reviewing a colleague: the facts, what they delivered (none yet), the Director review section with 4 questions in Andrew's words, no comment box", /on the desk/.test(text) && /No self-review submitted/.test(text) && /Director review/.test(text) && /How reliably does this director follow through/.test(text) && /Consider whether they complete the work/.test(text) && (await p.locator(".q .scale").count()) === 4 && (await p.locator("textarea[data-c]").count()) === 0, text.slice(0, 500));
+ok("reviewing a colleague: the facts, what they delivered (none yet), the Director review section with 4 questions in Andrew's words, no comment box", /on the desk/.test(text) && /No self-review submitted/.test(text) && /Director review/.test(text) && /How reliably does Jacqulyn follow through on commitments\?/.test(text) && !/this director/.test(text) && /Consider whether they complete the work/.test(text) && (await p.locator(".q .scale").count()) === 4 && (await p.locator("textarea[data-c]").count()) === 0, text.slice(0, 500));
 await p.locator('[data-q="prep"][data-v="5"]').click(); await p.locator('[data-q="follow"][data-v="na"]').click();
 ok("choosing — opens a box asking why", await p.locator('textarea[data-why="follow"]').count() === 1);
 await p.locator('[data-q="follow"][data-v="4"]').click();

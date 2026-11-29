@@ -92,6 +92,7 @@ c = { ...c, selfOpens: day(-8), peerOpens: day(-1) }; await R.putCycle(c);
 ok("the peer round opens on its date even with self-reviews missing", R.phaseOf(c) === "peer");
 const view = await call(E("d3"), `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`);
 ok("a peer sees what the colleague delivered and did toward the 2026 goals, and nothing else of their self-review", view.delivered === "Ran the spring training." && view.goals === "Spoke at two police conferences." && !view.grew && !JSON.stringify(view).includes("Missed a meeting"), JSON.stringify(view).slice(0, 300));
+ok("a reviewer never sees the colleague's self-ratings", !("ratings" in view) && !/"self"/.test(JSON.stringify(view)));
 ok("the growth question is gone from the self-review", !c.questions.self.some((q) => q.id === "grow") && c.questions.self.some((q) => q.id === "goals"));
 ok("a colleague with no self-review shows none", (await call(E("d3"), `?cycle=${c.id}&peer=${R.keyOf(E("d4"))}`)).delivered === null);
 

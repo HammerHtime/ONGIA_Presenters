@@ -308,8 +308,9 @@ async function peerView(C, k) {
     <div class="del"><b>What I delivered</b> <i>(${esc(first)}'s own words)</i>\n${P.delivered ? esc(P.delivered) : "<i>No self-review submitted.</i>"}</div>
     ${P.delivered && P.goals ? `<div class="del"><b>What I did toward the 2026 goals</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.goals)}</div>` : ""}
     ${P.delivered && P.grew ? `<div class="del"><b>How I helped ONGIA grow</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.grew)}</div>` : ""}
-    ${(() => { const nd = C.questions.director.length, dq = P.questions.slice(0, nd), pq = P.questions.slice(nd);
-      return `${secHtml("Director review", RATE_LINE)}${dq.map((q) => qHtml(q, vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}${pq.length ? `${secHtml("President's leadership", "In addition to the president's director review.")}${pq.map((q) => qHtml(q, vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}` : ""}`; })()}
+    ${(() => { const named = (q) => ({ ...q, text: q.text.replace(/\bthis director\b/, first) });
+      const nd = C.questions.director.length, dq = P.questions.slice(0, nd), pq = P.questions.slice(nd);
+      return `${secHtml("Director review", RATE_LINE)}${dq.map((q) => qHtml(named(q), vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}${pq.length ? `${secHtml("President's leadership", "In addition to the president's director review.")}${pq.map((q) => qHtml(q, vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}` : ""}`; })()}
     ${P.comments.map((q) => `<div class="q"><div class="t">${esc(q.id === "note" ? `Optional: one thing ${first} does well, or could do more of.` : q.text)}</div><textarea data-c="${q.id}" aria-label="${esc(q.text)}">${esc(draft.comments?.[q.id] ?? "")}</textarea></div>`).join("")}
     ${P.comments.length ? `<div class="q" style="padding-top:0;border-top:0"><p class="hint">Shown word for word, without your name. Leave out details that would identify you.</p></div>` : ""}
     <div class="foot"><button class="btn gold" id="send" type="button">Send</button><button class="btn ghost" id="save" type="button">Save and come back</button><span class="hint" id="said"></span></div></div>
