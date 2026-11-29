@@ -63,7 +63,8 @@ For every story (`kind: "brief"` for the library, `kind: "post"` for the top 2):
   sentencing, warrant, good news), `people` (youth, adult, victims: categories only).
 - `facts`: every factual statement (numbers, dates, places, agencies, charges, laws, comparisons) with `sourceName` and
   `sourceUrl` where you read it; `kind` one of number, date, place, agency, charge, law, comparison, other; ids f1, f2…
-- `source`: `{ name, url, official }`: the page you wrote from (the agency's release when you found it).
+- `source`: `{ name, url, official, published }`: the page you wrote from (the agency's release when you found it);
+  `published` is the release's own date, `YYYY-MM-DD` (it goes on the image).
 - `namesInSources`: every person named in your sources (the desk checks none reaches the text).
 - `type`: one of the desk's `types` keys. `city`, `province` (two letters). `why`: one line on why it was chosen.
 - `caseKey`: `{ project, agency, details }` (what identifies the case: seizure, charges).
@@ -73,7 +74,8 @@ For the two **posts** only, also:
 - `commentary`: ONGIA's view in a paragraph: the pattern behind the story and why it matters (it feeds the captions).
 - `captions.linkedin`: the summary then ONGIA's view woven in as one piece, the source link at the end of the story text,
   then hashtags; 120 to 220 words. `captions.instagram`: 70 to 130 words, ends with "Link in bio", then hashtags.
-  `captions.x`: one short line plus the source link, under 250 characters, one or two hashtags.
+  `captions.x`: one short line, the source link and one or two hashtags, all of it 250 characters or fewer (count the
+  link as 23).
 - Mention the agency by name. Hashtags: city and province (#Brampton #Peel #Ontario), two or three topic tags, #ONGIA;
   about 5 to 8 on Instagram, 4 to 6 on LinkedIn, 2 or 3 on X; list them in `hashtags` too.
 - `image` (Andrew chose a big-number design, 29 Nov 2026): `kicker` like "SEIZURE · LACOLLE, QC", `headline` under 90
@@ -110,6 +112,8 @@ For the two **posts** only, also:
   Canada Gazette, the agency), `kind: "law"`. If you cannot read that page, leave the statement out. (Some nicotine
   pouches, e.g. Zonnic, are authorized for adults as a quit-smoking aid, sold only from behind a pharmacy counter;
   convenience-store and gas-station sales are illegal. Never say "no nicotine pouches are legal".)
+- Never name a gang, crew or crime group unless police or a court named it in the source; never repeat a gang's own
+  slogans, colours or symbols.
 - Tie a case to a gang, group or another province only when police, a court or the source say so; otherwise write it as
   a pattern ONGIA sees across the country.
 - Your own words; never copy the article. Nothing operational or restricted.
