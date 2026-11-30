@@ -5,8 +5,10 @@ import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
   isCommittee, isPresidentOf, peersOf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
   resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
+  makeSignInLink, useSignInLink,
 } from "./lib/review.mjs";
-import { openMail, remindOne, releaseMail, readyMail } from "./lib/reviewmail.mjs";
+import { openMail, remindOne, releaseMail, readyMail, sendSignInLink } from "./lib/reviewmail.mjs";
+import { siteUrl } from "./lib/site.mjs";
 import { reportPdf } from "./lib/reviewpdf.mjs";
 
 /**
@@ -32,6 +34,8 @@ import { reportPdf } from "./lib/reviewpdf.mjs";
 export default async (req) => {
   const url = new URL(req.url);
   const q = (k) => url.searchParams.get(k);
+  if (req.method === "POST" && q("signin") === "email") return emailLink(req);
+  if (req.method === "POST" && q("signin") === "link") return linkIn(req);
   if (req.method === "POST" && q("signin")) return signIn(req);
   const who = reviewWho(req);
   if (!who) return fail("Sign in to see the board review.", 401);
@@ -175,6 +179,29 @@ export default async (req) => {
   if (req.method !== "GET") return fail("Not allowed.", 405);
   return cycleView(c, who, { me, committee, president, manage });
 };
+
+// The backup sign-in. The answer is the same whether or not the address is on the board list, so it tells nobody who is.
+async function emailLink(req) {
+  const body = await req.json().catch(() => ({}));
+  const email = text(body.email, 200).toLowerCase();
+  const said = { ok: true, said: "If that address is on the ONGIA board list, a sign-in link is on its way. Check your email." };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("Type your full ONGIA email address.");
+  const member = ((await getRoster()) ?? []).find((m) => String(m.email).toLowerCase() === email);
+  if (!member || !(await mayEnter(email))) return json(said);
+  const token = await makeSignInLink(email);
+  if (!token) return json(said);
+  const r = await sendSignInLink({ email, name: member.name }, `${siteUrl()}/board#link=${token}`).catch((e) => ({ failed: e.message }));
+  if (r?.failed) console.log(`review: sign-in link to ${email} didn't go: ${r.failed}`);
+  return json(said);
+}
+async function linkIn(req) {
+  const body = await req.json().catch(() => ({}));
+  const email = await useSignInLink(body.token);
+  if (!email) return fail("That link has expired or was already used. Ask for a new one below.", 401);
+  if (!(await mayEnter(email))) return fail(`The board review isn't open to ${email} yet.`, 403);
+  const member = ((await getRoster()) ?? []).find((m) => String(m.email).toLowerCase() === email);
+  return json({ session: issueReviewSession({ email, name: member?.name || email }), me: { email, name: member?.name || email } });
+}
 
 async function signIn(req) {
   if (!signinConfig()) return fail("Microsoft sign-in isn't set up on this site yet.", 503);

@@ -222,6 +222,26 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   ok("after closing, no more reviews", (await peer("d1", "d2")).status === 409);
 }
 
+// The backup sign-in by email (Andrew, 30 Nov 2026: Peglar's Microsoft sign-in said "The credential is invalid").
+{
+  const links = async () => S.listMetaKeys("review:link:");
+  const before = (await links()).length;
+  const r1 = await call(null, "?signin=email", "POST", { email: E("d3") });
+  const made = (await links()).filter((k) => true);
+  ok("a board member asks for a link: one is made (the email is tried), and the answer gives nothing away", r1.status === 200 && /If that address is on the ONGIA board list/.test(r1.said) && made.length === before + 1);
+  const r2 = await call(null, "?signin=email", "POST", { email: "stranger@example.com" });
+  ok("someone not on the board list gets the same answer, and no link", r2.status === 200 && r2.said === r1.said && (await links()).length === before + 1);
+  await call(null, "?signin=email", "POST", { email: E("d3") });
+  ok("one link a minute per address", (await links()).length === before + 1);
+  const token = made.at(-1).slice("review:link:".length);
+  const inn = await call(null, "?signin=link", "POST", { token });
+  ok("the link signs them in to the review, as themselves", inn.status === 200 && /^r1\./.test(inn.session) && inn.me.email === E("d3"));
+  ok("…once only", (await call(null, "?signin=link", "POST", { token })).status === 401);
+  const t2 = await R.makeSignInLink(E("d4"), Date.now() - 16 * 60e3);
+  ok("…and not after 15 minutes", (await call(null, "?signin=link", "POST", { token: t2 })).status === 401);
+  ok("a made-up link does nothing", (await call(null, "?signin=link", "POST", { token: "x".repeat(32) })).status === 401);
+}
+
 // Andrew, 28 Nov 2026: an open review picks up reworded questions; a closed one keeps what it ran with.
 {
   const R = await import("../../netlify/functions/lib/review.mjs");

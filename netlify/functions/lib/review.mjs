@@ -113,6 +113,27 @@ export function issueReviewSession({ email, name }, now = Date.now()) {
   const body = Buffer.from(JSON.stringify({ e: lc(email), n: String(name ?? ""), x: now + SESSION_DAYS * 86400e3 })).toString("base64url");
   return `r1.${body}.${sign(body)}`;
 }
+/**
+ * A sign-in link by email, the backup to Microsoft (Andrew, 30 Nov 2026: Peglar's Microsoft sign-in said "The credential
+ * is invalid"). One use, 15 minutes, for the review only: opening the ONGIA mailbox it went to is the proof.
+ */
+const LINK_MINUTES = 15;
+export async function makeSignInLink(email, now = Date.now()) {
+  const last = await getMeta(`review:linkrate:${keyOf(email)}`);
+  if (last && now - Date.parse(last.at) < 60e3) return null; // one a minute per address
+  await putMeta(`review:linkrate:${keyOf(email)}`, { at: new Date(now).toISOString() });
+  const token = randomBytes(24).toString("base64url");
+  await putMeta(`review:link:${token}`, { email: lc(email), exp: now + LINK_MINUTES * 60e3 });
+  return token;
+}
+export async function useSignInLink(token, now = Date.now()) {
+  const t = String(token ?? "");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(t)) return null;
+  const rec = await getMeta(`review:link:${t}`);
+  if (!rec) return null;
+  await deleteMeta(`review:link:${t}`);
+  return rec.exp > now ? rec.email : null;
+}
 function readReviewSession(value, now = Date.now()) {
   if (!process.env.ADMIN_KEY) return null;
   const [tag, body, mac] = String(value ?? "").split(".");

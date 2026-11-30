@@ -31,8 +31,22 @@ const go = async (p, hash = "") => { await p.goto(`${S}/board.html${hash}`, { wa
 const desk = (email, name) => issueSession({ email, name });
 const PHONE = { width: 390, height: 844 }, WIDE = { width: 1200, height: 900 };
 
+// Signed out: Microsoft, with the email link as the backup (Andrew, 30 Nov 2026).
+let p = await open(PHONE);
+await go(p);
+ok("signed out: Sign in with Microsoft, and Microsoft not working? folded under it", await p.locator("#ms").count() === 1 && /Microsoft not working\?/.test(await p.locator("main").innerText()));
+await p.locator("summary", { hasText: "Microsoft not working" }).click();
+await p.locator("#lk").fill("d.sample@ongia.ca"); await p.locator("#lkgo").click(); await p.waitForTimeout(800);
+ok("…asking for a link says to check your email, whoever it is", /a sign-in link is on its way/.test(await p.locator("#lksaid").innerText()));
+await p.screenshot({ path: `${D}boardreview-signin-phone.png`, fullPage: true });
+await p.close(); p = await open(PHONE);
+await go(p, "#link=" + "x".repeat(32));
+ok("an old or made-up link says so and offers a new one", /expired or was already used/.test(await p.locator("main").innerText()));
+ok("no page errors (sign-in)", p.errs.length === 0, p.errs.join(" | "));
+await p.close();
+
 // Someone who isn't a tester: refused.
-let p = await open(PHONE, { review: issueReviewSession({ email: "d.sample@ongia.ca", name: "Dana Sample" }) });
+p = await open(PHONE, { review: issueReviewSession({ email: "d.sample@ongia.ca", name: "Dana Sample" }) });
 await go(p);
 ok("a director who isn't a tester is refused while it's in testing", /isn't open to you/.test(await p.locator("main").innerText()), await p.locator("main").innerText());
 await p.close();

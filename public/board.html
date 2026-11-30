@@ -149,8 +149,15 @@ function signOut() { SESSION = ""; store.del("ongia-rv-session"); }
 function signInScreen(message) {
   $("me").textContent = "";
   ROOT.innerHTML = `<div class="signin"><h1>ONGIA Annual Review</h1><p>Sign in with your ONGIA Microsoft account, the one you use for your @ongia.ca email.</p>
-    ${message ? `<div class="say bad" style="text-align:left">${esc(message)}</div>` : ""}<button class="btn navy" id="ms" type="button">Sign in with Microsoft</button></div>`;
+    ${message ? `<div class="say bad" style="text-align:left">${esc(message)}</div>` : ""}<button class="btn navy" id="ms" type="button">Sign in with Microsoft</button>
+    <details class="fold" style="margin-top:18px;text-align:left"><summary><b>Microsoft not working?</b> · email me a sign-in link</summary><div class="in">
+      <p class="hint" style="margin-top:0">We'll email a link to your ONGIA address. It works once, for 15 minutes.</p>
+      <input type="email" id="lk" placeholder="you@ongia.ca" autocomplete="email" aria-label="Your ONGIA email"><div style="margin-top:10px"><button class="btn gold" id="lkgo" type="button">Email me a link</button></div><p class="hint" id="lksaid"></p></div></details></div>`;
   $("ms").onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "Opening Microsoft…"; startMicrosoft(); };
+  $("lkgo").onclick = async (e) => { const b = e.currentTarget; b.disabled = true;
+    try { const r = await fetch("/api/boardreview?signin=email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: $("lk").value.trim() }) }); const out = await r.json().catch(() => ({}));
+      $("lksaid").textContent = r.ok ? out.said : out.error || "That didn't work. Please try again."; } catch { $("lksaid").textContent = "That didn't work. Please try again."; }
+    b.disabled = false; };
 }
 
 /* ---------- where we are ---------- */
@@ -578,7 +585,20 @@ async function testersView() {
   draw();
 }
 
+// The emailed sign-in link: #link=… on the page, used once.
+async function finishLink() {
+  const m = location.hash.match(/^#link=([A-Za-z0-9_-]{20,64})$/);
+  if (!m) return null;
+  history.replaceState(null, "", location.pathname);
+  const res = await fetch("/api/boardreview?signin=link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: m[1] }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) return out.error || `Sign-in failed (${res.status}).`;
+  SESSION = out.session; store.set("ongia-rv-session", SESSION);
+  return true;
+}
 (async () => {
+  const viaLink = await finishLink().catch((e) => e.message);
+  if (typeof viaLink === "string") return signInScreen(viaLink);
   const back = await finishMicrosoft().catch((e) => e.message);
   if (typeof back === "string") return signInScreen(back);
   show().catch(oops);
