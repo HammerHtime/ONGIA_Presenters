@@ -502,12 +502,18 @@ async function testersView() {
     ROOT.innerHTML = `${back()}<h1>Who can see it</h1><div class="card">
       <div class="sum"><span><b>Open the review to the board</b> · ${T.open ? "on: every director on the board list" : "off: only these testers"}</span><label style="margin-left:auto"><input type="checkbox" id="open"${T.open ? " checked" : ""}> Open</label></div>
       ${T.emails.map((e) => `<div class="row"><span class="n">${esc(e)}</span><span></span><button class="mini" type="button" data-rm="${esc(e)}">Remove</button></div>`).join("")}
-      <div class="foot"><input type="email" id="add" placeholder="name@ongia.ca" style="flex:1;min-width:180px;margin:0"><button class="mini gold" id="addgo" type="button">Add a tester</button></div></div>
+      <div class="foot"><input type="text" id="add" list="board-people" autocomplete="off" placeholder="Type a name or email" aria-label="Add a tester: a name or email" style="flex:1;min-width:180px;margin:0"><button class="mini gold" id="addgo" type="button">Add a tester</button></div></div>
+      <datalist id="board-people">${(HOME?.roster ?? []).filter((m) => !T.emails.map((e) => e.toLowerCase()).includes(String(m.email).toLowerCase())).map((m) => `<option value="${esc(m.email)}">${esc(m.name)}${m.role === "advisor" ? " · advisor" : ""}</option>`).join("")}</datalist>
       ${T.openChanged ? `<p class="hint">${T.openChanged.open ? "Opened" : "Closed"} by ${esc(T.openChanged.by)} on ${fmt(T.openChanged.at)}.</p>` : ""}
       <p class="hint">Who's president, VP or an advisor (not reviewed) is set on the board list: Admin › Board members, in the Briefing Room.</p>`;
     const save = async (next, msg) => { try { Object.assign(T, await api("?testers=1", { method: "PUT", body: next })); HOME = null; toast(msg); draw(); } catch (x) { toast(x.message, true); draw(); } };
     $("open").onchange = (e) => { if (e.target.checked && !confirm("Open the review to the whole board? Every director on the board list will be able to sign in and see it.")) { e.target.checked = false; return; } save({ open: e.target.checked }, e.target.checked ? "Open to the board." : "Back to testers only."); };
-    $("addgo").onclick = () => { const v = $("add").value.trim().toLowerCase(); if (v) save({ emails: [...T.emails, v] }, "Added."); };
+    // Pick from the board list as you type (Andrew, 30 Nov 2026); a name typed in full finds its address.
+    $("addgo").onclick = () => { const raw = $("add").value.trim(); if (!raw) return;
+      const m = (HOME?.roster ?? []).find((x) => [x.email, x.name].some((v) => String(v ?? "").toLowerCase() === raw.toLowerCase()));
+      const v = (m?.email ?? raw).toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast("Pick someone from the list, or type their full email.", true); return; }
+      save({ emails: [...T.emails, v] }, `Added${m ? ` ${m.name}` : ""}.`); };
     ROOT.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => save({ emails: T.emails.filter((e) => e !== b.dataset.rm) }, "Removed.")));
   };
   draw();
