@@ -176,7 +176,7 @@ text = await p.locator("main").innerText();
 ok("…sent: To review says so and has nothing ready; John still to come", /Your executive team review is in/.test(text) && /Nothing ready right now/.test(text) && /Not ready yet: John/.test(text));
 await p.screenshot({ path: `${D}boardreview-todo-phone.png`, fullPage: true });
 await p.locator("nav.tabs a", { hasText: "Done" }).click(); await p.waitForTimeout(800);
-ok("Done lists what was sent", /Jacqulyn Taylor/.test(await p.locator("main").innerText()) && /Executive team/.test(await p.locator("main").innerText()));
+ok("Done lists what was sent", /Jacqulyn Taylor/.test(await p.locator("main").innerText()) && /Executive team review/.test(await p.locator("main").innerText()));
 ok("no page errors (peer)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 // Reviewing the president: the director questions, then the President's leadership section.
