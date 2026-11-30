@@ -215,9 +215,9 @@ function reviewState(C) {
   const canReview = (p) => peerOpen && (!C.rolling || p.ready);
   const execN = C.questions.board.length + (C.questions.executive?.length ?? 0) + (C.questions.boardComment ? 1 : 0);
   const todo = [...M.peers.filter((p) => !p.sent && canReview(p)).map((p) => ({ ...p, href: `#/c/${C.id}/peer/${p.key}`, n: C.questions.director.length + (p.president ? C.questions.president.length : 0) })),
-    ...(!M.board && peerOpen ? [{ key: "board", name: C.questions.board.length ? "The board and the executive" : "Executive team", exec: true, href: `#/c/${C.id}/board`, n: execN }] : [])];
+    ...(!M.board && peerOpen ? [{ key: "board", name: C.questions.board.length ? "The board and the executive" : "Executive team review", exec: true, href: `#/c/${C.id}/board`, n: execN }] : [])];
   const waiting = M.peers.filter((p) => !p.sent && !canReview(p));
-  const done = [...M.peers.filter((p) => p.sent), ...(M.board ? [{ key: "board", name: C.questions.board.length ? "The board and the executive" : "Executive team", exec: true }] : [])];
+  const done = [...M.peers.filter((p) => p.sent), ...(M.board ? [{ key: "board", name: C.questions.board.length ? "The board and the executive" : "Executive team review", exec: true }] : [])];
   return { mineIn, peerOpen, todo, waiting, done };
 }
 function tabsHtml(C, on) {
@@ -259,7 +259,7 @@ function todoView(C) {
   const st = reviewState(C);
   const said = JUST_SENT; JUST_SENT = "";
   const row = (p) => { const draft = !p.exec && store.get(draftKey(C.id, p.key));
-    return `<div class="row"><span class="n">${esc(p.name)} <small>${p.president ? "President · " : ""}${p.n} questions</small></span><span class="st ${draft ? "wt" : "mu"}">${draft ? "Saved here" : "Ready"}</span><a class="mini gold" href="${p.href}">${draft ? "Finish" : "Start"}</a></div>`; };
+    return `<div class="row"><span class="n">${esc(p.name)} <small>${p.president ? "President · " : ""}${p.exec ? `${p.n - (C.questions.boardComment ? 1 : 0)} ratings${C.questions.boardComment ? " + feedback" : ""}` : `${p.n} ratings`}</small></span><span class="st ${draft ? "wt" : "mu"}">${draft ? "Saved here" : "Ready"}</span><a class="mini gold" href="${p.href}">${draft ? "Finish" : "Start"}</a></div>`; };
   const none = C.phase === "closed" ? "This review is closed." : !st.mineIn && C.rolling ? "Send your own self-review first. Then your colleagues' reviews open here as each one's self-review comes in." : st.waiting.length ? "Nothing ready right now. You'll get an email as each colleague is ready." : "All done. Thank you.";
   ROOT.innerHTML = `${cycleHead(C)}${said ? `<div class="say ok">✓ Sent. ${esc(said)} Thank you.</div>` : ""}
     <p class="cap">To review · ${st.todo.length}</p><div class="card">${st.todo.length ? st.todo.map(row).join("") : `<div class="row"><span class="n mu">${esc(none)}</span><span></span><span></span></div>`}</div>
