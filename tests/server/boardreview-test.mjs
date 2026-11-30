@@ -38,7 +38,12 @@ ok("no sign-in, no entry", (await call(null, "")).status === 401);
 ok("only the president or VP can change the testers", (await call(E("jh"), "?testers=1", "PUT", { open: true })).status === 403);
 
 // Testers-only: a cycle can hold only testers.
-ok("nobody ticked: a review can't start, and says where to tick", /Annual 360 review/.test((await call(E("pres"), "?cycle=new", "POST", { selfOpens: day(0), peerOpens: day(7), closes: day(21), committee: [E("vp")] })).error ?? ""));
+{ // Andrew, 30 Nov 2026: a test review is every tester on the board list, ticked or not (John Healy, an advisor, included).
+  const t0 = await call(E("pres"), "?cycle=new", "POST", { selfOpens: day(0), peerOpens: day(7), closes: day(21), committee: [E("vp")] });
+  const c0 = await R.getCycle(t0.cycle);
+  ok("a test review takes every tester, ticked or not", c0 && c0.directors.length === 3 && c0.directors.some((d) => d.email === E("jh")) && c0.test === true, JSON.stringify(t0));
+  await call(E("pres"), `?cycle=${c0.id}`, "DELETE");
+}
 await profiles([E("pres"), E("vp"), E("jh"), E("d1")], { president: E("pres"), vp: E("vp") });
 const t1 = await call(E("pres"), "?cycle=new", "POST", { year: 2027, selfOpens: day(0), peerOpens: day(7), closes: day(21), directors: [E("pres"), E("vp"), E("jh"), E("d1")], committee: [E("vp"), E("jh")], president: E("pres") });
 const tc = await R.getCycle(t1.cycle);
@@ -52,6 +57,8 @@ await call(E("pres"), `?cycle=${tc.id}`, "DELETE");
 // An advisor is simply left unticked: John isn't in the review, and can sit on the committee.
 await profiles([E("pres"), E("vp")], { president: E("pres"), vp: E("vp") });
 ok("roles and ticks come from the board list", JSON.stringify(await R.rolesOf()) === JSON.stringify({ president: E("pres"), vp: E("vp"), included: [E("pres"), E("vp")], firstYear: [] }));
+// …in a real review (open to the board). A test review takes every tester, as above.
+await call(E("pres"), "?testers=1", "PUT", { open: true });
 const ta = await call(E("pres"), "?cycle=new", "POST", { year: 2027, selfOpens: day(0), peerOpens: day(7), closes: day(21), directors: [E("pres"), E("vp"), E("jh")], committee: [E("vp"), E("jh")], president: E("vp") });
 const tac = await R.getCycle(ta.cycle);
 ok("someone not ticked is left out of the review, whatever the form sends", tac && tac.directors.length === 2 && !tac.directors.some((d) => d.email === E("jh")), JSON.stringify(ta));
@@ -60,6 +67,7 @@ ok("the president is the one marked on the board list, whatever the form said", 
 ok("someone not in the review, on the committee, sees the progress and has no review of their own", Array.isArray((await call(E("jh"), `?cycle=${tac.id}`)).progress) && !(await call(E("jh"), `?cycle=${tac.id}`)).mine);
 ok("nobody reviews someone not in it", !R.peersOf(tac, E("pres")).some((d) => d.email === E("jh")));
 await call(E("pres"), `?cycle=${tac.id}`, "DELETE");
+await call(E("pres"), "?testers=1", "PUT", { open: false });
 await S.putRoster(people);
 
 // Open it to the board, then a real-sized cycle: 8 directors, one in their first year.

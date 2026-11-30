@@ -466,18 +466,19 @@ function newCycleView() {
   // "First year" and their role. Only the dates and the committee are chosen here.
   const lc = (e) => String(e).toLowerCase();
   const people = (H.roster ?? []).filter((m) => H.open || (H.testers?.emails ?? []).map(lc).includes(lc(m.email)));
-  const R = H.roles ?? {}, inIt = people.filter((m) => m.review), out = people.filter((m) => !m.review);
+  // A test review takes every tester on the board list, advisors too; a real one, the ticked directors only.
+  const R = H.roles ?? {}, inIt = people.filter((m) => !H.open || (m.review && m.role !== "advisor")), out = people.filter((m) => !inIt.includes(m));
   const plus = (n) => new Date(Date.now() + n * 86400e3).toLocaleDateString("en-CA");
   const y = new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0);
   const row = (m, inside) => { const e = esc(m.email), n = esc(m.name || m.email);
-    const what = inside ? [lc(m.email) === R.president ? "President" : lc(m.email) === R.vp ? "VP" : "", m.firstYear ? "first year: self-review only" : ""].filter(Boolean).join(" · ") : "not in the review";
+    const what = inside ? [lc(m.email) === R.president ? "President" : lc(m.email) === R.vp ? "VP" : m.role === "advisor" ? "Advisor, testing" : "", m.firstYear ? "first year: self-review only" : ""].filter(Boolean).join(" · ") : "not in the review";
     return `<div class="pick"><span class="n">${n}${what ? ` <small>${esc(what)}</small>` : ""}</span><span class="c"><input type="checkbox" data-cm="${e}"${lc(m.email) === R.vp ? " checked" : ""}${lc(m.email) === R.president ? " disabled" : ""} aria-label="${n}: on the committee"></span></div>`; };
   ROOT.innerHTML = `${back()}<h1>Start a review</h1>${H.open ? "" : `<div class="testbar">Testing: only the testers can be in it, and it's marked as a test.</div>`}
     <div class="card" style="padding:4px 16px 14px"><div class="grid2"><div><label class="f" for="yr">Year</label><input type="text" id="yr" value="${y}"></div><div></div>
       <div><label class="f" for="d1">Self-reviews by <small>(optional)</small></label><input type="date" id="d1" value=""></div><div></div></div>
       <p class="hint" style="margin:6px 0 0">No other dates. Each director can be reviewed as soon as their self-review is in, and their colleagues are emailed then. The review stays open until you close it.</p>
       <p class="cap">In the review · ${inIt.length}</p>
-      ${inIt.length ? "" : `<div class="say mu">Nobody${H.open ? "" : " among the testers"} has <b>Annual 360 review?</b> ticked yet. Tick it for each director on Admin › Board members in the Briefing Room.</div>`}
+      ${inIt.length ? "" : (H.open ? `<div class="say mu">Nobody has <b>Annual 360 review?</b> ticked yet. Tick it for each director on Admin › Board members in the Briefing Room.</div>` : `<div class="say mu">No testers yet. Add them under Who can see it.</div>`)}
       <div class="pick two head" aria-hidden="true"><span></span><span>Committee</span></div>
       ${inIt.map((m) => row(m, true)).join("")}
       ${out.length ? `<p class="cap">Not in the review</p>${out.map((m) => row(m, false)).join("")}` : ""}
