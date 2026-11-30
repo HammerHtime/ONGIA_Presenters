@@ -76,7 +76,7 @@ ok("no dates to set but an optional self-review date (Andrew, 29 Nov 2026)", awa
 await p.locator("#d1").fill(day(7));
 await p.screenshot({ path: `${D}boardreview-new-wide.png`, fullPage: true });
 await p.locator("#go").click(); await p.waitForTimeout(1500);
-ok("it asks before emailing the directors", p.popups.some((m) => /email the 2 directors/.test(m)), p.popups.join(" | "));
+ok("it asks before emailing, and names exactly who gets it", p.popups.some((m) => /email these 2/.test(m) && /Andrew Hammond \(president@ongia\.ca\)/.test(m) && /Jacqulyn Taylor/.test(m) && !/Dana Sample/.test(m)), p.popups.join(" | "));
 text = await p.locator("main").innerText();
 ok("the test review is open, with the self-review date", /A test review/.test(text) && /open · self-reviews by/.test(text) && /Your self-review/.test(text), text.slice(0, 300));
 const cid = decodeURIComponent((await p.evaluate(() => location.hash)).split("/")[2]);
