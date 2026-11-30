@@ -16,7 +16,9 @@ const day = (iso) => formatDate(iso);
 const dayBefore = (iso) => new Date(Date.parse(`${iso}T12:00:00Z`) - 86400e3).toISOString().slice(0, 10);
 const tag = (c) => (c.test ? "[TEST] " : "");
 const committeeNames = (c) => c.committeeNames ?? c.directors.filter((d) => isCommittee(c, d.email)).map((d) => d.name);
-const FOOTER = (c) => `ONGIA board review ${c.year} · review committee: ${committeeNames(c).join(" and ") || "to be named"}`;
+// "A, B and C" (Andrew's test, 30 Nov 2026: the footer read "A and B and C").
+const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+const FOOTER = (c) => `ONGIA board review ${c.year} · review committee: ${andList(committeeNames(c)) || "to be named"}`;
 const replyTo = (c) => c.committee?.[0] || undefined;
 const strip = (l) => String(l).replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
 // Exact, not overstated: who has reviewed whom is kept (for the progress counts); what each person said never carries their name.
