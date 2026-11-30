@@ -173,6 +173,18 @@ export const isPresidentOf = (c, email) => !!email && lc(c.president) === lc(ema
  */
 export const peersOf = (c, email) => (directorOf(c, email)?.firstYear ? [] : c.directors.filter((d) => lc(d.email) !== lc(email) && !d.firstYear));
 export const questionsFor = (c, d) => [...c.questions.director, ...(isPresidentOf(c, d.email) ? c.questions.president : [])];
+/**
+ * One review in three parts (Andrew, 30 Nov 2026): self-review, the executive team, the president's leadership, sent
+ * together. So in a review with no dates, a colleague reviewing the president answers the same director questions as
+ * for anyone; the leadership questions come from part 3 of each director's own review.
+ */
+export const peerQuestionsFor = (c, target) => (c.rolling ? c.questions.director : questionsFor(c, target));
+/** Who rates the president's leadership in part 3: anyone in the review but the president, and not in their first year. */
+export const presidentFor = (c, email) => {
+  if (!c.rolling) return null;
+  const me = directorOf(c, email), p = c.directors.find((x) => isPresidentOf(c, x.email));
+  return me && p && !me.firstYear && !p.firstYear && lc(p.email) !== lc(email) ? p : null;
+};
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A new cycle, checked. Returns { cycle } or { error }. */
@@ -253,7 +265,19 @@ export async function saveSelf(c, email, body, today = todayIso()) {
     if (missing) return { error: `Rate yourself on "${missing.title}" before you send it.`, status: 400 };
     const noWhy = qs.find((q) => ratings[q.id] === "na" && !why[q.id]);
     if (noWhy) return { error: NA_WHY(noWhy), status: 400 };
-    rec.sentAt = rec.savedAt;
+    // Parts 2 and 3 go in with it, each checked first; stored apart from the self-review and with no name.
+    if (c.rolling) {
+      const done = await getDone(c, email);
+      const ex = !done.board && c.questions.executive?.length ? cleanRatings(c.questions.executive, body.exec?.ratings, body.exec?.why) : null;
+      if (ex?.error) return { error: `Executive team: ${ex.error}`, status: 400 };
+      const P = !done.pres ? presidentFor(c, email) : null;
+      const pr = P ? cleanRatings(c.questions.president, body.pres?.ratings, body.pres?.why) : null;
+      if (pr?.error) return { error: `The president's leadership: ${pr.error}`, status: 400 };
+      rec.sentAt = rec.savedAt;
+      await putMeta(doneKey(c, email), { ...done, ...(ex ? { board: true } : {}), ...(pr ? { pres: true } : {}) });
+      if (ex) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: ex.ratings, why: ex.why, comment: c.questions.boardComment ? words(body.comment, 600) : "" });
+      if (pr) await putMeta(`review:rate:${c.id}:${keyOf(P.email)}:${rand()}`, { ratings: pr.ratings, why: pr.why, comments: {} });
+    } else rec.sentAt = rec.savedAt;
   }
   await putMeta(selfKey(c, email), rec);
   return { self: rec };
@@ -268,7 +292,7 @@ export async function sendPeer(c, email, revieweeKey, body, today = todayIso()) 
   if (c.rolling) { const r = await readyToReview(c, email, target); if (r) return { error: r, status: 409 }; }
   const done = await getDone(c, email);
   if (done.peers.includes(revieweeKey)) return { error: "You've already sent your review of this colleague.", status: 409 };
-  const r = cleanRatings(questionsFor(c, target), body.ratings, body.why);
+  const r = cleanRatings(peerQuestionsFor(c, target), body.ratings, body.why);
   if (r.error) return { error: r.error, status: 400 };
   const comments = Object.fromEntries([c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean).map((q) => [q.id, words(body.comments?.[q.id], 1200)]).filter(([, v]) => v));
   // Marked done first: a second press, or a retry after a dropped connection, finds it and can't add a second rating.
@@ -353,7 +377,7 @@ export async function reportOf(c, email, { all = null, events = null } = {}) {
   });
   // Why colleagues said "—", per question, in random order: for the committee only (the endpoint strips it otherwise).
   const naWhy = questionsFor(c, d).map((q) => ({ id: q.id, title: q.title, items: shuffle(mine.map((r) => r.why?.[q.id]).filter(Boolean)) })).filter((x) => x.items.length);
-  return { name: d.name, key: k, firstYear: !!d.firstYear, president: isPresidentOf(c, email), raters: mine.length, rows, comments, naWhy,
+  return { name: d.name, key: k, firstYear: !!d.firstYear, president: isPresidentOf(c, email), raters: mine.filter((r) => c.questions.director.some((q) => r.ratings?.[q.id] !== undefined)).length, rows, comments, naWhy,
     self: self?.sentAt ? { answers: self.answers, sentAt: self.sentAt } : null, facts: await factsOf(c, email, events),
     released: c.released?.[k] ?? null, commitments: c.commitments?.[k] ?? [] };
 }

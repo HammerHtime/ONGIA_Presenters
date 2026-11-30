@@ -198,12 +198,21 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   ok("a review with no dates is open from the start", R.phaseOf(cr) === "open");
   const before = await peer("d2", "d1");
   ok("you can't review a colleague before your own self-review is in", before.status === 409 && /your own self-review first/.test(JSON.stringify(before)));
-  const sent = await call(E("d2"), `?cycle=${cr.id}&self=1`, "POST", selfBody(4));
+  // One review, three parts (Andrew, 30 Nov 2026): parts 2 and 3 go in with the self-review.
+  const whole = (v) => ({ ...selfBody(v), exec: { ratings: { priorities: v, informed: v, forward: v } }, pres: { ratings: { meetings: v, direction: v, followup: v } }, comment: "Keep the papers coming early." });
+  const half = await call(E("d2"), `?cycle=${cr.id}&self=1`, "POST", selfBody(4));
+  ok("a review without the executive part is refused, and says which", half.status === 400 && /Executive team/.test(JSON.stringify(half)));
+  const noPres = await call(E("d2"), `?cycle=${cr.id}&self=1`, "POST", { ...whole(4), pres: undefined });
+  ok("…and without the president's part", noPres.status === 400 && /president's leadership/.test(JSON.stringify(noPres)));
+  const sent = await call(E("d2"), `?cycle=${cr.id}&self=1`, "POST", whole(4));
+  ok("the whole review goes in: the executive part is done, and the president's ratings are stored without a name", sent.status === 200 && (await R.getDone(cr, E("d2"))).board === true && (await R.getDone(cr, E("d2"))).pres === true && (await S.listMetaKeys(`review:rate:${cr.id}:${R.keyOf(E("pres"))}:`)).length === 1 && !JSON.stringify(await S.getMeta((await S.listMetaKeys(`review:rate:${cr.id}:${R.keyOf(E("pres"))}:`))[0])).includes("@"));
+  ok("…and the president's own review has no part 3", R.presidentFor(cr, E("pres")) === null && R.presidentFor(cr, E("d2"))?.email === E("pres"));
+  ok("a colleague reviewing the president answers the same four questions as for anyone", R.peerQuestionsFor(cr, R.directorOf(cr, E("pres"))).length === 4);
   ok("sending a self-review tells everyone who reviews that director", sent.status === 200 && sent.mail && (await S.getMeta(`review:mail:${cr.id}`))?.ready?.[R.keyOf(E("d2"))] !== undefined);
   ok("…which is every colleague but first-years and themselves", R.reviewersOf(cr, R.directorOf(cr, E("d2"))).every((x) => x.email !== E("d2") && !x.firstYear) && R.reviewersOf(cr, R.directorOf(cr, E("d2"))).length === cr.directors.filter((x) => !x.firstYear).length - 1);
   const notYet = await peer("d2", "d1");
   ok("…and a colleague whose self-review isn't in can't be reviewed yet", notYet.status === 409 && /hasn't sent their self-review/.test(JSON.stringify(notYet)));
-  await call(E("d1"), `?cycle=${cr.id}&self=1`, "POST", selfBody(4));
+  await call(E("d1"), `?cycle=${cr.id}&self=1`, "POST", whole(4));
   ok("once both are in, the review goes", (await peer("d2", "d1")).status === 200);
   const msg = M.readyMessage(cr, R.directorOf(cr, E("d3")), R.directorOf(cr, E("d1")), false);
   ok("the email names who is ready, and asks for your own self-review first if it isn't in", /D1 is ready for your review/.test(msg.subject) && /Send your own first, and then you can review D1/.test(msg.text) && !/review D1 now/.test(msg.text) && !/\n\n\n/.test(msg.text));

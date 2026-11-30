@@ -4,7 +4,7 @@ import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
   isCommittee, isPresidentOf, peersOf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
-  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle,
+  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
 } from "./lib/review.mjs";
 import { openMail, remindOne, releaseMail, readyMail } from "./lib/reviewmail.mjs";
 import { reportPdf } from "./lib/reviewpdf.mjs";
@@ -99,7 +99,7 @@ export default async (req) => {
       // …and how they helped ONGIA grow, beside the rating for it (Andrew 26 Nov 2026).
       grew: self?.sentAt ? self.answers.grow ?? null : null,
       goals: self?.sentAt ? self.answers.goals ?? null : null,
-      facts: await factsOf(c, target.email), questions: questionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
+      facts: await factsOf(c, target.email), questions: peerQuestionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
   }
   if (req.method === "POST" && pk) { const r = await sendPeer(c, who.email, pk, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
   if (req.method === "POST" && q("self")) {
@@ -211,7 +211,9 @@ async function cycleView(c, who, { me, committee, president, manage }) {
     const peers = peersOf(c, who.email);
     const theirs = await Promise.all(peers.map((d) => getSelf(c, d.email)));
     out.mine = { firstYear: !!me.firstYear, self: self ? { answers: self.answers, ratings: self.ratings, why: self.why ?? {}, sentAt: self.sentAt ?? null } : null,
-      selfQuestions: questionsFor(c, me), board: done.board,
+      selfQuestions: questionsFor(c, me), board: done.board, pres: !!done.pres,
+      // Part 3 of my review: the president I rate (none if I am the president, or in my first year).
+      presStep: presidentFor(c, who.email) ? { name: presidentFor(c, who.email).name } : null,
       // ready: their self-review is in, so (once mine is too) I can review them now.
       peers: peers.map((d, i) => ({ key: keyOf(d.email), name: d.name, president: isPresidentOf(c, d.email), sent: done.peers.includes(keyOf(d.email)), ready: !!theirs[i]?.sentAt })),
       released: c.released?.[keyOf(who.email)] ? keyOf(who.email) : null };
