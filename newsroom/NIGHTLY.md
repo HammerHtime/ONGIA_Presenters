@@ -29,6 +29,15 @@ From the queue, choose **up to 10** stories (`settings.perNight.articles`): Cana
 (`settings.topics`), the most relevant first. The same incident from several outlets is one story (prefer the official
 release). Skip opinion pieces, non-Canadian stories and minor items, with a short reason for each.
 
+**Crime for hire is a priority** (Andrew, 30 Nov 2026: "this is going to be a very hot topic moving forward into 2027").
+Stories where young people are hired, often through apps, group chats or social media, to carry out shootings, arsons,
+home invasions, kidnappings or killings: give them `type: "crimeforhire"` and favour them for a post. Watch for the parts
+that matter most: how young the people hired are (15-year-olds pulling the trigger), groups of youth bidding on jobs, how
+much they are paid, the people who order the crimes staying hidden behind group chats, and what sentences youth receive
+under the Youth Criminal Justice Act. **ONGIA's term is "crime for hire".** Use it in headlines, summaries and captions;
+"murder-for-hire" only inside a quotation or when naming what police called it ("what York police called a
+murder-for-hire network"). Put "crime for hire" in `keywords.crime` as well.
+
 Pick the **top 2 for posts** (`settings.perNight.posts`): hot topics or important issues, on **two different subjects**
 (two different `type`s), official sources where possible. A good-news story (programs steering young people away from
 gangs and violence) can be one of them when it is strong.

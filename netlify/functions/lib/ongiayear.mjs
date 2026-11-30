@@ -63,11 +63,15 @@ export function provinceOfEvent(e) {
 
 /* ---------- Contacts, typed in once a year ---------- */
 
-export const ongInputsOf = async (year) => (await getMeta(`ongia:year:${year}:inputs`)) ?? { contacts: null };
+export const ongInputsOf = async (year) => ({ contacts: null, theme: "", ...((await getMeta(`ongia:year:${year}:inputs`)) ?? {}) });
 export async function putOngInputs(year, body, by = "desk") {
-  const v = body?.contacts;
+  const had = await ongInputsOf(year);
+  const v = "contacts" in (body ?? {}) ? body.contacts : had.contacts;
   const contacts = v === "" || v === null || v === undefined ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : null;
-  const out = { contacts, at: new Date().toISOString(), by };
+  // The year's theme (Andrew, 30 Nov 2026: crime for hire "needs to be my overarching theme weaved throughout" the
+  // year-end reports). Kept per year, changed on the Reports page; every report weaves it in.
+  const theme = "theme" in (body ?? {}) ? String(body.theme ?? "").trim().slice(0, 3000) : had.theme;
+  const out = { contacts, theme, at: new Date().toISOString(), by };
   await putMeta(`ongia:year:${year}:inputs`, out);
   return out;
 }
@@ -448,7 +452,9 @@ export async function buildOngReport(year, kind, { reason = "asked", ask = "", l
   const f = facts ?? (await ongiaYearFacts(year));
   if (!f.held) throw new Error(`No ONGIA event in ${year} has taken place yet.`);
   const prev = r.versions.find((v) => v.n === r.current) ?? null;
-  const forLang = (l) => r.requests.filter((q) => q.lang === "both" || q.lang === l).map((q) => q.text);
+  const theme = (await ongInputsOf(year)).theme;
+  const themeAsk = theme ? [`ONGIA's overarching theme for ${year}. Weave it through this whole document as ONGIA's view and its message for the year ahead, connecting it to the training and topics where they genuinely connect. Present it as ONGIA's view, never as something the figures show. Never invent a figure, a case or a statistic for it; state legal points in general terms only. The theme: ${theme}`] : [];
+  const forLang = (l) => [...themeAsk, ...r.requests.filter((q) => q.lang === "both" || q.lang === l).map((q) => q.text)];
   const redo = (l) => !prev || reason !== "asked-change" || lang === "both" || lang === l;
   const [en, fr] = await Promise.all(["en", "fr"].map((l) => (redo(l)
     ? writeOngReport(kind, l, f, { requests: forLang(l), previous: prev?.content?.[l] ?? null, ask: (lang === "both" || lang === l) ? ask : "" }, { client })
