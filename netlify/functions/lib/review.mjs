@@ -189,8 +189,10 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   // Who's in it comes from the profiles, never from this form.
   const roles = await rolesOf(roster);
   let emails = roles.included;
-  if (testersOnly) emails = emails.filter((e) => testers.includes(e));
-  if (emails.length < 2) return { error: testersOnly ? "Tick \"Annual 360 review?\" for at least two of the testers on Admin › Board members: only testers can be in a review until it's open to the board." : "Tick \"Annual 360 review?\" for the directors on Admin › Board members first." };
+  // A test review is the testers, every one of them on the board list, advisors included (Andrew, 30 Nov 2026: John
+  // Healy "will know the right questions to ask"). A real review is still the ticked directors, never an advisor.
+  if (testersOnly) emails = roster.map((m) => lc(m.email)).filter((e) => testers.includes(e));
+  if (emails.length < 2) return { error: testersOnly ? "Add at least two people from the board list as testers (Who can see it)." : "Tick \"Annual 360 review?\" for the directors on Admin › Board members first." };
   const first = new Set(roles.firstYear);
   // The committee: anyone on the board list (a tester, while it's in testing), in the review or not.
   const onList = new Set(roster.map((m) => lc(m.email)));

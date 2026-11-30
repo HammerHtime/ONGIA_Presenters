@@ -66,8 +66,8 @@ await p.close();
 p = await open(WIDE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
 await go(p, "#/new");
 text = (await p.locator("main").innerText()).replace(/\s+/g, " ");
-ok("who's in it comes from the profiles: the two testers ticked, not the director who isn't a tester", /In the review · 2/i.test(text) && /Andrew Hammond President/.test(text) && /Jacqulyn Taylor VP/.test(text) && !/Dana Sample/.test(text), text.slice(0, 500));
-ok("John, unticked, is under Not in the review, and can be on the committee", /Not in the review John Healy not in the review/i.test(text) && await p.locator('[data-cm="j.healy@ongia.ca"]').count() === 1);
+ok("a test review is every tester: the president, the VP and John (an advisor, testing), not the director who isn't a tester", /In the review · 3/i.test(text) && /Andrew Hammond President/.test(text) && /Jacqulyn Taylor VP/.test(text) && /John Healy/.test(text) && !/Dana Sample/.test(text), text.slice(0, 500));
+ok("John can be on the committee too", await p.locator('[data-cm="j.healy@ongia.ca"]').count() === 1);
 ok("the VP starts on the committee; the president can't be on it", await p.locator('[data-cm="vp_operations@ongia.ca"]').isChecked() && await p.locator('[data-cm="president@ongia.ca"]').isDisabled());
 await p.locator('[data-cm="j.healy@ongia.ca"]').check();
 // The review counts days in Toronto, as the server does.
@@ -76,7 +76,7 @@ ok("no dates to set but an optional self-review date (Andrew, 29 Nov 2026)", awa
 await p.locator("#d1").fill(day(7));
 await p.screenshot({ path: `${D}boardreview-new-wide.png`, fullPage: true });
 await p.locator("#go").click(); await p.waitForTimeout(1500);
-ok("it asks before emailing, and names exactly who gets it", p.popups.some((m) => /email these 2/.test(m) && /Andrew Hammond \(president@ongia\.ca\)/.test(m) && /Jacqulyn Taylor/.test(m) && !/Dana Sample/.test(m)), p.popups.join(" | "));
+ok("it asks before emailing, and names exactly who gets it", p.popups.some((m) => /email these 3/.test(m) && /John Healy/.test(m) && /Andrew Hammond \(president@ongia\.ca\)/.test(m) && /Jacqulyn Taylor/.test(m) && !/Dana Sample/.test(m)), p.popups.join(" | "));
 text = await p.locator("main").innerText();
 ok("the test review is open, with the self-review date", /A test review/.test(text) && /open · self-reviews by/.test(text) && /Your self-review/.test(text), text.slice(0, 300));
 const cid = decodeURIComponent((await p.evaluate(() => location.hash)).split("/")[2]);
@@ -86,7 +86,7 @@ await p.close();
 p = await open(PHONE, { review: issueReviewSession({ email: "j.healy@ongia.ca", name: "John Healy" }) });
 await go(p, `#/c/${cid}`);
 text = await p.locator("main").innerText();
-ok("John, an advisor on the committee, sees the progress and has nothing to fill in", /Progress/i.test(text) && !/Your self-review/.test(text) && /Andrew Hammond/.test(text), text.slice(0, 400));
+ok("John, testing and on the committee, has his own review and the Progress tab", /Your self-review/.test(text) && await p.locator("nav.tabs a", { hasText: "Progress" }).count() === 1, text.slice(0, 400));
 ok("no page errors (John)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 
@@ -119,7 +119,7 @@ const pid = cid;
 p = await open(PHONE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
 await go(p, `#/c/${pid}/todo`);
 text = await p.locator("main").innerText();
-ok("before his own self-review, To review is empty and says why; the VP is listed as not ready", /Send your own self-review first/.test(text) && /Not ready yet: Jacqulyn, after your self-review/.test(text) && await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).count() === 0, text.slice(0, 400));
+ok("before his own self-review, To review is empty and says why; the VP is listed as not ready", /Send your own self-review first/.test(text) && /Not ready yet: .*Jacqulyn.*after your self-review/.test(text) && await p.locator(`a[href="#/c/${pid}/peer/${keyOf("vp_operations@ongia.ca")}"]`).count() === 0, text.slice(0, 400));
 const pres = { "x-review-key": issueReviewSession({ email: "president@ongia.ca", name: "Andrew Hammond" }), "content-type": "application/json" };
 const early = await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(pid)}&peer=${keyOf("vp_operations@ongia.ca")}`, { headers: pres });
 ok("…and the desk refuses it too", early.status === 409);
@@ -127,7 +127,7 @@ const presRatings = Object.fromEntries(["prep", "follow", "beyond", "goals26", "
 const sentSelf = await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(pid)}&self=1`, { method: "POST", headers: pres, body: JSON.stringify({ answers: { delivered: "Ran the summit.", goals: "Grew membership in three provinces." }, ratings: presRatings, send: true }) });
 ok("the president sends his self-review", sentSelf.status === 200);
 await p.reload(); await p.waitForTimeout(1500);
-ok("…and now the VP is on To review: Ready, with Start, and the tab shows 2 to do", /Ready/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && /To review\s*2/.test(await p.locator("nav.tabs").innerText()));
+ok("…and now the VP is on To review: Ready, with Start, and the tab shows 2 to do", /Ready/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && /To review\s*2/.test(await p.locator("nav.tabs").innerText()) && /Not ready yet: John/.test(await p.locator("main").innerText()));
 await p.screenshot({ path: `${D}boardreview-ready-phone.png`, fullPage: true });
 await p.close();
 p = await open(PHONE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
@@ -169,7 +169,7 @@ await p.locator("#bc").fill("The executive should send board papers a week ahead
 await p.screenshot({ path: `${D}boardreview-board-phone.png`, fullPage: true });
 await p.locator("#send").click(); await p.waitForTimeout(1500);
 text = await p.locator("main").innerText();
-ok("…sent: To review says so and is empty, All done", /Your executive team review is in/.test(text) && /All done/.test(text));
+ok("…sent: To review says so and has nothing ready; John still to come", /Your executive team review is in/.test(text) && /Nothing ready right now/.test(text) && /Not ready yet: John/.test(text));
 await p.screenshot({ path: `${D}boardreview-todo-phone.png`, fullPage: true });
 await p.locator("nav.tabs a", { hasText: "Done" }).click(); await p.waitForTimeout(800);
 ok("Done lists what was sent", /Jacqulyn Taylor/.test(await p.locator("main").innerText()) && /Executive team/.test(await p.locator("main").innerText()));
