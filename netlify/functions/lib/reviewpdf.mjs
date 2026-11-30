@@ -68,7 +68,7 @@ export function reportPdf(c, R, { floor = 5 } = {}) {
     const a = R.self.answers?.[q.id];
     if (!a) continue;
     room(40);
-    para(q.text, { italic: true, color: MUTED, size: 10 });
+    para(R.president && q.presidentText ? q.presidentText : q.text, { italic: true, color: MUTED, size: 10 });
     para(a);
     doc.moveDown(0.5);
   }
