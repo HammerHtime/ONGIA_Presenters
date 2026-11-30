@@ -37,6 +37,9 @@ export const TOPICS = [
   "extortion (including the business extortion and shootings in BC, Alberta and Ontario)",
   "auto theft and carjacking by organized rings (stolen cars shipped out through the ports)", "money laundering by organized crime",
   "sextortion and online exploitation of young people",
+  // Andrew, 30 Nov 2026: "this will be big" in 2027. Youth hired through apps and group chats for shootings, arsons,
+  // home invasions and kidnappings; ONGIA calls it crime for hire.
+  "crime for hire: youth recruited through apps and group chats to commit shootings, arsons, home invasions and kidnappings",
   "good news: police and community programs that steer young people away from gangs and violence",
 ];
 // Up to 10 stories a night into the library; the top 2 (two different subjects) become posts (Andrew, 28 Nov 2026).
@@ -187,7 +190,7 @@ export function parseFeed(xml) {
   return items.filter((i) => i.title && i.url);
 }
 // English and French (Québec's police and press publish in French; the posts are still written in English).
-const TOPIC_WORDS = /gang|organi[sz]ed crime|firearm|gun|shoot|weapon|drug|fentanyl|cocaine|meth|opioid|seiz|traffick|tobacco|cigarette|nicotine|zyn|pouch|home invasion|youth|teen|charged|arrest|extortion|launder|contraband|smuggl|border|prevention|mentor|carjack|auto theft|stolen vehicle|car theft|sextortion|exploitation|crime organisé|gang de rue|arme|fusillade|coups de feu|drogue|stupéfiant|saisie|traite de personnes|proxénétisme|tabac|cigarettes|sachets de nicotine|invasion de domicile|jeunes|adolescent|arrestation|accusé|extorsion|blanchiment|vol de véhicule|vol d'auto|sextorsion|prévention/i;
+const TOPIC_WORDS = /for hire|for-hire|à forfait|sur commande|kidnap|enlèvement|arson|incendie|gang|organi[sz]ed crime|firearm|gun|shoot|weapon|drug|fentanyl|cocaine|meth|opioid|seiz|traffick|tobacco|cigarette|nicotine|zyn|pouch|home invasion|youth|teen|charged|arrest|extortion|launder|contraband|smuggl|border|prevention|mentor|carjack|auto theft|stolen vehicle|car theft|sextortion|exploitation|crime organisé|gang de rue|arme|fusillade|coups de feu|drogue|stupéfiant|saisie|traite de personnes|proxénétisme|tabac|cigarettes|sachets de nicotine|invasion de domicile|jeunes|adolescent|arrestation|accusé|extorsion|blanchiment|vol de véhicule|vol d'auto|sextorsion|prévention/i;
 
 async function fetchText(url, fetchFn, ms = 12000) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
@@ -274,7 +277,7 @@ export async function queueBrief(id) {
 // Every story searchable by its place, agency and kind of crime (Andrew, 28 Nov 2026: "the province, the type of
 // crime … the police service, agency, province, city"): what the writer left out is filled from the story itself.
 const PROVINCES = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
-const CRIME = { tobacco: "contraband tobacco", nicotine: "nicotine pouches", guns: "guns", gangs: "gangs", organized: "organized crime", drugs: "drugs", homeinvasion: "home invasions", extortion: "extortion", autotheft: "auto theft", laundering: "money laundering", trafficking: "human trafficking", youth: "youth violence", sextortion: "sextortion", goodnews: "good news" };
+const CRIME = { tobacco: "contraband tobacco", nicotine: "nicotine pouches", guns: "guns", gangs: "gangs", organized: "organized crime", drugs: "drugs", homeinvasion: "home invasions", extortion: "extortion", autotheft: "auto theft", laundering: "money laundering", trafficking: "human trafficking", youth: "youth violence", sextortion: "sextortion", crimeforhire: "crime for hire", goodnews: "good news" };
 export function fillKeywords(s) {
   const k = s.keywords;
   const add = (group, v) => { const t = String(v ?? "").trim(); if (t && !k[group].some((x) => x.toLowerCase() === t.toLowerCase())) k[group].push(t); };

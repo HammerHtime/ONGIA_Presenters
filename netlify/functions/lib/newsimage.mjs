@@ -34,6 +34,7 @@ export const TYPES = {
   trafficking: { tag: "HUMAN TRAFFICKING", colour: "#5CC8D7", label: "Human trafficking" },
   sextortion: { tag: "ONLINE EXPLOITATION", colour: "#B69CF5", label: "Sextortion" },
   youth: { tag: "YOUTH VIOLENCE", colour: "#B69CF5", label: "Youth violence" },
+  crimeforhire: { tag: "CRIME FOR HIRE", colour: "#F07167", label: "Crime for hire" },
   goodnews: { tag: "GOOD NEWS", colour: "#7BD389", label: "Good news" },
 };
 export const typeOf = (t) => TYPES[t] ?? TYPES.organized;

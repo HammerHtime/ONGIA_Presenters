@@ -152,6 +152,12 @@ r = await call("ongia=2026&inputs=1", { method: "PUT", body: { contacts: 1 }, he
 ok("but only the officers can change contacts or make reports", r.status === 403);
 r = await call("ongia=2026&inputs=1", { method: "PUT", body: { contacts: 6100 } });
 ok("contacts typed in through the API", r.status === 200 && r.body.inputs.contacts === 6100);
+// The year's theme (Andrew, 30 Nov 2026): kept with the contacts, and woven into every report as ONGIA's view.
+r = await call("ongia=2026&inputs=1", { method: "PUT", body: { theme: "Crime for hire: youth hired through apps." } });
+ok("the theme is saved, and the contacts kept", r.status === 200 && r.body.inputs.theme === "Crime for hire: youth hired through apps." && r.body.inputs.contacts === 6100);
+asked.length = 0;
+await Y.buildOngReport(2026, "impact", { client: writer, reason: "asked-change", ask: "Weave in the theme" });
+ok("every report is asked to weave the theme in, as ONGIA's view and with no invented figures", asked.length === 2 && asked.every((q) => /overarching theme for 2026/.test(q.messages[0].content) && /Crime for hire: youth hired through apps/.test(q.messages[0].content) && /Never invent a figure/.test(q.messages[0].content)));
 r = await call("ongia=2026&kind=reach&lang=fr&pdf=1");
 ok("each report's PDF opens, named in its language", r.status === 200 && /pdf/.test(r.type) && r.body.length > 5000);
 r = await call("ongia=2026&kind=impact&revert=1", { method: "POST", body: {} });
