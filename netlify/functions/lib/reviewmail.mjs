@@ -38,6 +38,15 @@ function message(c, d, subject, heading, lines, label) {
     text: [heading, "", ...all.map((l) => `${strip(l)}\n`), `${label}: ${button.href}`, "", "--", FOOTER(c)].join("\n") };
 }
 
+/** The backup sign-in: a one-time link to the review, for 15 minutes. */
+export async function sendSignInLink(person, url) {
+  const heading = "Your sign-in link";
+  const lines = [`Hello ${esc(first(person.name) || "there")},`, "Here is your link to the ONGIA annual review. It works once, for the next 15 minutes.", "If you didn't ask for it, you can ignore this email."];
+  const button = { label: "Open the review", href: url };
+  return send({ to: person.email, subject: "Your sign-in link: ONGIA annual review", html: layout({ heading, lines, button, footer: "ONGIA annual review" }),
+    text: [heading, "", ...lines.map((l) => `${strip(l)}\n`), `Open the review: ${url}`, "", "--", "ONGIA annual review"].join("\n") });
+}
+
 /** When a cycle opens: the self-review. */
 export function openMessage(c, d) {
   const peers = peersOf(c, d.email).length;
