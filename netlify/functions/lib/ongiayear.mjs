@@ -453,7 +453,9 @@ export async function buildOngReport(year, kind, { reason = "asked", ask = "", l
   if (!f.held) throw new Error(`No ONGIA event in ${year} has taken place yet.`);
   const prev = r.versions.find((v) => v.n === r.current) ?? null;
   const theme = (await ongInputsOf(year)).theme;
-  const themeAsk = theme ? [`ONGIA's overarching theme for ${year}. Weave it through this whole document as ONGIA's view and its message for the year ahead, connecting it to the training and topics where they genuinely connect. Present it as ONGIA's view, never as something the figures show. Never invent a figure, a case or a statistic for it; state legal points in general terms only. The theme: ${theme}`] : [];
+  // Woven, never announced (Andrew, 30 Nov 2026: "I don't want to explicitly say it. I want the reader to come to that
+  // conclusion after reading the entire report").
+  const themeAsk = theme ? [`A private brief from ONGIA for ${year}, for you only. Never quote it, never name it as a theme, focus or message, and never write a sentence that sums it up. Instead, let it shape what each section notices and stresses: in every heading's text, where the year's training, topics, attendees and comments genuinely touch it, bring that connection forward in a sentence or a choice of example, so that a reader who finishes the whole document comes to the conclusion on their own. Keep each section about what that section is about. Never invent a figure, a case or a statistic for it; state legal points in general terms only. The brief: ${theme}`] : [];
   const forLang = (l) => [...themeAsk, ...r.requests.filter((q) => q.lang === "both" || q.lang === l).map((q) => q.text)];
   const redo = (l) => !prev || reason !== "asked-change" || lang === "both" || lang === l;
   const [en, fr] = await Promise.all(["en", "fr"].map((l) => (redo(l)

@@ -7993,7 +7993,7 @@ function ongiaReportsScreen(D) {
       <div class="yegrid">${tiles.map(([b, l, sub]) => `<div><b>${b}</b><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`).join("")}</div>
       ${D.mayChange ? `<form class="yein" id="ong-in"><b>Typed in once a year</b>
         <label>ONGIA members<input type="number" min="0" step="1" inputmode="numeric" id="ong-contacts" value="${I.contacts ?? ""}"></label>
-        <label style="flex-basis:100%">The year's theme <small>(every report weaves it in)</small><textarea id="ong-theme" rows="5" style="width:100%" placeholder="ONGIA's message for the year, e.g. crime for hire and youth">${esc(I.theme ?? "")}</textarea></label>
+        <label style="flex-basis:100%">The year's theme <small>(woven quietly through every report, never named)</small><textarea id="ong-theme" rows="5" style="width:100%" placeholder="ONGIA's message for the year, e.g. crime for hire and youth">${esc(I.theme ?? "")}</textarea></label>
         <button class="mini" id="ong-save">Save</button><span class="hint" style="margin:0">Everything else is counted from Wix and the desk.</span></form>` : ""}
       <div class="yerow">${!D.mayChange ? `<span class="hint" style="margin:0">The president and the VP of operations make and change these reports.</span>`
         : F.held ? `<button class="mini gold" id="ong-make"${busy ? " disabled" : ""}>${made ? "Make them again" : "Make the reports"}</button>
