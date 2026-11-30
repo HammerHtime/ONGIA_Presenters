@@ -97,6 +97,7 @@ await p.locator('textarea[data-a="delivered"]').fill("Reviewed every contract th
 for (const q of ["prep", "follow", "beyond", "goals26"]) await p.locator(`[data-q="${q}"][data-v="4"]`).click();
 ok("the scale says what each number means", /4 · Strong: does this well consistently/.test(await p.locator('[data-w="prep"]').innerText()));
 ok("44px tap targets on a phone", (await p.locator('[data-q="prep"][data-v="4"]').boundingBox()).height >= 44);
+ok("a director's self-review asks how the board or the president can support them", /How can the board or the president support me\?/.test(await p.locator("main").innerText()));
 ok("rating yourself uses the same four questions, in Andrew's words", /How well do I show up prepared and contribute at meetings\?/.test(await p.locator("main").innerText()) && /Consider the work I do in my portfolio/.test(await p.locator("main").innerText()) && !/this director/.test(await p.locator("main").innerText()) && (await p.locator(".q .scale").count()) === 4);
 await p.locator('textarea[data-a="goals"]').fill("Spoke at two police conferences; mapped the training gaps in the Prairies.");
 ok("the 2026 goals question lists the three pillars", /Go-To Centre/.test(await p.locator("main").innerText()) && /Growth & Gaps/.test(await p.locator("main").innerText()));
@@ -126,6 +127,9 @@ ok("…and the desk refuses it too", early.status === 409);
 const presRatings = Object.fromEntries(["prep", "follow", "beyond", "goals26", "meetings", "direction", "followup"].map((k) => [k, 4]));
 const sentSelf = await fetch(`${S}/api/boardreview?cycle=${encodeURIComponent(pid)}&self=1`, { method: "POST", headers: pres, body: JSON.stringify({ answers: { delivered: "Ran the summit.", goals: "Grew membership in three provinces." }, ratings: presRatings, send: true }) });
 ok("the president sends his self-review", sentSelf.status === 200);
+await go(p, `#/c/${pid}/self`); await p.waitForTimeout(800);
+ok("the president's own self-review asks how the board can support him, not the president", /How can the board support me\?/.test(await p.locator("main").innerText()) && !/or the president support me/.test(await p.locator("main").innerText()));
+await go(p, `#/c/${pid}/todo`);
 await p.reload(); await p.waitForTimeout(1500);
 ok("…and now the VP is on To review: Ready, with Start, and the tab shows 2 to do", /Ready/.test(await p.locator(".row", { hasText: "Jacqulyn Taylor" }).first().innerText()) && /To review\s*2/.test(await p.locator("nav.tabs").innerText()) && /Not ready yet: John/.test(await p.locator("main").innerText()));
 await p.screenshot({ path: `${D}boardreview-ready-phone.png`, fullPage: true });

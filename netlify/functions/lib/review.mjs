@@ -52,7 +52,8 @@ export const QUESTIONS = {
     { id: "portfolio", text: "How did I strengthen my portfolio this year to benefit ONGIA? Give examples of how I grew or improved it." },
     { id: "short", text: "Where did I fall short, and why?" },
     { id: "commit", text: "What will I commit to in the coming year?" },
-    { id: "support", text: "How can the board or the president support me?" },
+    // The president's own self-review reads "How can the board support me?" (Andrew, 30 Nov 2026).
+    { id: "support", text: "How can the board or the president support me?", presidentText: "How can the board support me?" },
     { id: "next", text: "What would I like to take on next year?" },
   ],
   // Andrew, 29 Nov 2026: "Remove the section of the board as a whole. Don't need those." The board part of the
