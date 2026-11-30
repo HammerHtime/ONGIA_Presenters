@@ -38,8 +38,8 @@ export const TOPICS = [
   "auto theft and carjacking by organized rings (stolen cars shipped out through the ports)", "money laundering by organized crime",
   "sextortion and online exploitation of young people",
   // Andrew, 30 Nov 2026: "this will be big" in 2027. Youth hired through apps and group chats for shootings, arsons,
-  // home invasions and kidnappings; ONGIA calls it crime for hire.
-  "crime for hire: youth recruited through apps and group chats to commit shootings, arsons, home invasions and kidnappings",
+  // home invasions and kidnappings; ONGIA calls it criminals for hire (Andrew's choice, 30 Nov 2026).
+  "criminals for hire: youth recruited through apps and group chats to commit shootings, arsons, home invasions and kidnappings",
   "good news: police and community programs that steer young people away from gangs and violence",
 ];
 // Up to 10 stories a night into the library; the top 2 (two different subjects) become posts (Andrew, 28 Nov 2026).
@@ -277,7 +277,7 @@ export async function queueBrief(id) {
 // Every story searchable by its place, agency and kind of crime (Andrew, 28 Nov 2026: "the province, the type of
 // crime … the police service, agency, province, city"): what the writer left out is filled from the story itself.
 const PROVINCES = { AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador", NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec", SK: "Saskatchewan", YT: "Yukon" };
-const CRIME = { tobacco: "contraband tobacco", nicotine: "nicotine pouches", guns: "guns", gangs: "gangs", organized: "organized crime", drugs: "drugs", homeinvasion: "home invasions", extortion: "extortion", autotheft: "auto theft", laundering: "money laundering", trafficking: "human trafficking", youth: "youth violence", sextortion: "sextortion", crimeforhire: "crime for hire", goodnews: "good news" };
+const CRIME = { tobacco: "contraband tobacco", nicotine: "nicotine pouches", guns: "guns", gangs: "gangs", organized: "organized crime", drugs: "drugs", homeinvasion: "home invasions", extortion: "extortion", autotheft: "auto theft", laundering: "money laundering", trafficking: "human trafficking", youth: "youth violence", sextortion: "sextortion", crimeforhire: "criminals for hire", goodnews: "good news" };
 export function fillKeywords(s) {
   const k = s.keywords;
   const add = (group, v) => { const t = String(v ?? "").trim(); if (t && !k[group].some((x) => x.toLowerCase() === t.toLowerCase())) k[group].push(t); };
