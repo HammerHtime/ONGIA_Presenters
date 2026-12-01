@@ -1,6 +1,7 @@
 import { applyBills } from "./hotelbill.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropicKey } from "./contract.mjs";
+import { fileBlocks } from "./pdfscan.mjs";
 import { money } from "./sow.mjs";
 import { getSow, getMeta } from "./store.mjs";
 
@@ -80,16 +81,14 @@ export function tidy(raw, lineNames = []) {
 export async function readReceipt(bytes, type, lineNames = [], { client = null } = {}) {
   if (!TYPES[type]) throw new Error("That kind of file can't be read. Use a photo (JPEG or PNG) or a PDF.");
   const api = client ?? new Anthropic({ apiKey: anthropicKey() });
-  const data = Buffer.from(bytes).toString("base64");
-  const file = type === "application/pdf"
-    ? { type: "document", source: { type: "base64", media_type: type, data } }
-    : { type: "image", source: { type: "base64", media_type: type, data } };
+  // A PDF of scans goes as a picture of each page: Claude can't see fax-coded scans in a PDF (lib/pdfscan.mjs).
+  const file = await fileBlocks(bytes, type);
   const message = await api.beta.messages.create({
     model: "claude-sonnet-5-5",
     max_tokens: 1500,
     output_config: { format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM,
-    messages: [{ role: "user", content: [file, { type: "text", text: `The lines this receipt could go under are: ${lineNames.length ? lineNames.join("; ") : "(none yet)"}, and Other. Read this receipt.` }] }],
+    messages: [{ role: "user", content: [...file, { type: "text", text: `The lines this receipt could go under are: ${lineNames.length ? lineNames.join("; ") : "(none yet)"}, and Other. Read this receipt.` }] }],
   });
   if (message.stop_reason === "refusal") throw new Error("Claude declined to read this one.");
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
