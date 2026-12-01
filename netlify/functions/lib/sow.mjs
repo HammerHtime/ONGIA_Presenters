@@ -141,7 +141,8 @@ export function increase(sow) {
  */
 export function redactEvent(event) {
   if (event?.kind !== "rbh") return event;
-  return { ...event, hotel: event.hotel ? { ...event.hotel, rate: "", notes: "" } : event.hotel, hotelCostsHidden: true };
+  return { ...event, hotel: event.hotel ? { ...event.hotel, rate: "", notes: "" } : event.hotel,
+    ...(event.moreHotels ? { moreHotels: event.moreHotels.map((h) => ({ ...h, rate: "", notes: "" })) } : {}), hotelCostsHidden: true };
 }
 /** A hotel's offer is a price list: out of sight on an RBH event for anyone who may not see costs. */
 export const withoutOffers = (items) => (items ?? []).filter((x) => x.kind !== "offer");

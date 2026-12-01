@@ -43,7 +43,15 @@ export default async (req) => {
     if (event.kind === "rbh" && !mayCost(adminWho(req))) return fail("The hotel contract on an RBH event is for the president and the VP of operations.", 403);
     if (req.method !== "GET") { const viewOnly = editGuard(req, event); if (viewOnly) return viewOnly; }
   }
-  const ask = draft ? `draft=${encodeURIComponent(draft)}` : `event=${encodeURIComponent(eventId)}`;
+  // One of the event's other hotels (events.mjs, moreHotels): its own contract, kept under <event>~<hotel>.
+  const hid = url.searchParams.get("hotel");
+  let ask = draft ? `draft=${encodeURIComponent(draft)}` : `event=${encodeURIComponent(eventId)}`;
+  if (hid) {
+    if (draft || !(event.moreHotels ?? []).some((h) => h.id === hid)) return fail("That hotel isn't on this event.", 404);
+    eventId = `${eventId}~${hid}`;
+    ask += `&hotel=${encodeURIComponent(hid)}`;
+    event = { ...event, contractDraft: undefined };
+  }
 
   if (req.method === "GET") {
     if (url.searchParams.get("signed")) {

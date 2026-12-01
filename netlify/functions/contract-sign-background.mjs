@@ -15,8 +15,11 @@ const PRESIDENT = "president@ongia.ca";
 export default async (req) => {
   if (requireInternal(req)) return new Response("Not authorized.", { status: 401 });
   const params = new URL(req.url).searchParams;
-  const eventId = params.get("event");
-  const [event, doc, asked] = await Promise.all([getEvent(eventId), getContract(eventId), getContractSign(eventId)]);
+  // One of the event's other hotels: its contract is kept under <event>~<hotel>.
+  const hid = params.get("hotel");
+  if (hid && !/^h[a-z0-9]{4,12}$/.test(hid)) return new Response("Bad hotel.", { status: 400 });
+  const eventId = hid ? `${params.get("event")}~${hid}` : params.get("event");
+  const [event, doc, asked] = await Promise.all([getEvent(params.get("event")), getContract(eventId), getContractSign(eventId)]);
   if (!event || !doc || asked?.state !== "signing") return new Response("Nothing to sign.", { status: 404 });
   try {
     const me = ((await getRoster()) ?? []).find((m) => String(m.email ?? "").toLowerCase() === PRESIDENT) ?? {};
