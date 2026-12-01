@@ -228,6 +228,7 @@ export async function newsroomScreen(ctx) {
         ${s.kind === "brief" ? `<div class="nrcap">${esc(s.summary)}</div><a class="mini" style="align-self:flex-start;text-decoration:none" href="${esc(s.source.url)}" target="_blank" rel="noopener">Read the article ›</a>` : `<div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
           <div class="nrcaps"><div class="nrtabs" role="tablist">${Object.entries(caps).map(([k, l]) => `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}">${l}</button>`).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
           <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>`}
+        ${s.kind === "post" && s.mode !== "sample" ? `<div class="nrline" id="nr-buf"><span class="grow"><b>Buffer</b> · ${s.buffer?.status === "draft" ? `drafts on ${esc((s.buffer.posts ?? []).map((p) => caps[p.service] ?? p.service).join(", "))}${s.buffer.ideaId ? ", your comment as an Idea" : ""}` : "not sent yet"}${s.buffer?.failed?.length ? `<span class="st" style="color:var(--late);display:block">${esc(s.buffer.failed.join(" · "))}</span>` : ""}</span><button type="button" class="mini${s.buffer?.status === "draft" ? "" : " gold"}" id="nr-tobuffer">${s.buffer?.status === "draft" ? "Send again" : "Send to Buffer"}</button></div>` : ""}
         ${s.andrewComment ? `<div><div class="nrtabs"><span class="nrlab">Your comment for LinkedIn</span><button type="button" class="mini copy" id="nr-copyc">Copy</button></div><div class="nrcap">${esc(s.andrewComment)}</div></div>` : ""}
         <div><div class="nrlab">Fact check · ${s.facts.length} statements</div>${s.facts.map((f) => `<div class="nrfc"><b class="nrv-${esc(f.verdict)}">${fv[f.verdict] ?? "?"}</b><span>${esc(f.verdict === "corrected" && f.corrected ? f.corrected : f.statement)} · <a href="${esc(f.sourceUrl)}" target="_blank" rel="noopener">${esc(f.sourceName || "source")}</a></span></div>`).join("")}</div>
         ${connects(s)}
@@ -240,6 +241,18 @@ export async function newsroomScreen(ctx) {
       const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast("Copied."); } catch { toast("Couldn't copy here; select the text instead."); } };
       const cp = $("nr-copy"); if (cp) cp.onclick = () => copy(s.captions[S.cap]);
       const cc = $("nr-copyc"); if (cc) cc.onclick = () => copy(s.andrewComment);
+      // Into Buffer as drafts on Instagram, LinkedIn and X (the nightly run does this on its own; this is the retry).
+      const tb = $("nr-tobuffer");
+      if (tb) tb.onclick = async () => {
+        const again = s.buffer?.status === "draft";
+        if (again && !confirm("This post is already in Buffer as drafts. Make another set of drafts?")) return;
+        tb.disabled = true; tb.textContent = "Sending…";
+        try {
+          const r = await api(`/newsroom?story=${encodeURIComponent(s.id)}&tobuffer=1${again ? "&again=1" : ""}`, { method: "POST" });
+          toast(r.ok ? "In Buffer as drafts on Instagram, LinkedIn and X." : r.skipped ? r.skipped : `Not all went: ${(r.failed ?? []).join(" · ")}`);
+        } catch (e) { toast(e.message); }
+        openStory(s.id, true);
+      };
       keywords(s);
     }
     // What a story connects to (Andrew, 28 Nov 2026): the links its writer found (similar cases, the wider pattern its

@@ -4,6 +4,7 @@ import { siteOrigin } from "./lib/site.mjs";
 import { xlsx } from "./lib/xlsx.mjs";
 import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples, queueBrief, submitStory, finishNight } from "./lib/newsroom.mjs";
 import { typeOf } from "./lib/newsimage.mjs";
+import { sendToBuffer } from "./lib/newsbuffer.mjs";
 
 /**
  * The Newsroom tab (Briefing Room › Newsroom, the president only; NEWSROOM_USERS widens it).
@@ -45,6 +46,12 @@ export default async (req) => {
     return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running(), samples: (await getIndex()).filter((s) => s.mode === "sample").length });
   }
 
+  // Send to Buffer by hand (a retry, or a post from before this ran): the same three drafts and the Idea.
+  if (req.method === "POST" && q.get("story") && q.get("tobuffer")) {
+    const r = await sendToBuffer(q.get("story"), { again: q.get("again") === "1", by });
+    if (r.skipped) return json({ ok: r.ok, skipped: r.skipped, story: r.story ?? null });
+    return json({ ok: r.ok, failed: r.failed, story: r.story ?? null }, r.ok ? 200 : r.story ? 207 : 400);
+  }
   // A post put in Buffer as drafts by the nightly run (Andrew 1 Dec 2026: "put the newsroom posts, 2 posts, in buffers
   // drafts … Instagram, LinkedIn, and X"): what went, so the story shows Draft. Never queued or published from here.
   if (req.method === "PUT" && q.get("story") && q.get("buffer")) {
@@ -83,7 +90,16 @@ export default async (req) => {
   }
   if (req.method === "POST" && q.get("finish")) {
     const r = await finishNight(q.get("finish"), await req.json().catch(() => ({})));
-    return r.error ? fail(r.error, 404) : json({ ok: true, picked: r.night.picked.length, refused: r.night.refused.filter((x) => !x.fixed).length });
+    if (r.error) return fail(r.error, 404);
+    // A live night's posts go to Buffer as drafts, in the background (lib/newsbuffer.mjs).
+    let buffer = "not a live night";
+    if (r.night.mode === "live" && r.night.picked.some((p) => p.kind === "post")) {
+      try {
+        const b = await fetch(`${new URL(req.url).origin}/api/newsbuffer-background?night=${encodeURIComponent(q.get("finish"))}`, { method: "POST", headers: { "x-admin-key": process.env.ADMIN_KEY ?? "" } });
+        buffer = b.status < 400 ? "the posts are going to Buffer as drafts" : `Buffer drafts didn't start (${b.status})`;
+      } catch (e) { buffer = `Buffer drafts didn't start (${e.message})`; }
+    }
+    return json({ ok: true, picked: r.night.picked.length, refused: r.night.refused.filter((x) => !x.fixed).length, buffer });
   }
 
   if (req.method === "POST" && (q.get("gather") || q.get("run"))) {
