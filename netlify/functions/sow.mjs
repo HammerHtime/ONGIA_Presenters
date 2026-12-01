@@ -1,6 +1,12 @@
 import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { mayCost } from "./lib/auth.mjs";
-import { getEvent, listEvents, getSow, putSow, getMeta, putMeta, getReceipts } from "./lib/store.mjs";
+import { getEvent, listEvents, getSow, putSow, getMeta, putMeta, getReceipts, putReceipts, putReceiptFile, getReceiptFile } from "./lib/store.mjs";
+import { cleanBills, billCheck, paidOf, billId, MAX_BILLS } from "./lib/hotelbill.mjs";
+import { MAX_BYTES, TYPES } from "./lib/receipts.mjs";
+import { sniff } from "./receipts.mjs";
+import { fileName } from "./lib/http.mjs";
+import { anthropicKey } from "./lib/contract.mjs";
+import { RECEIPTS_FOLDER } from "./lib/graph.mjs";
 import { withReceipts } from "./lib/receipts.mjs";
 import { stipendsByEvent } from "./lib/sowexpense.mjs";
 import { STANDARD_LINES, TEMPLATES, defaultPrefix, STATUSES, PROVINCES, provinceTaxes, guessProvince, cleanLines, cleanTaxes, cleanPrefix, invoiceNumber, totals, stampStatus, isLocked, increase, money, sentCopy, changesSinceSent, cleanInternal, internalOf, STANDARD_INTERNAL, profit, matchStipends, cleanStipendRows } from "./lib/sow.mjs";
@@ -27,7 +33,8 @@ const view = async (event, raw) => {
   // The receipts are their own record; fold them in for showing, never into what is saved.
   // So are the stipends claimed for this event on expense claims: shown under Costs to ONGIA, never billed.
   const stipends = raw ? (await stipendsByEvent([event.id])).get(event.id) ?? [] : [];
-  const sow = raw ? { ...withReceipts(raw, (await getReceipts(event.id)).items), internal: internalOf(raw), stipends } : null;
+  const rec = raw ? await getReceipts(event.id) : null;
+  const sow = raw ? { ...withReceipts(raw, rec.items, rec.hotelBills), internal: internalOf(raw), stipends } : null;
   if (sow) sow.stipends = matchStipends(sow);
   return {
   allowed: true,
@@ -41,6 +48,7 @@ const view = async (event, raw) => {
   locked: sow ? isLocked(sow) : false,
   changedSinceSent: sow ? changesSinceSent(sow) : [],
   copyFrom: sow ? [] : await copyChoices(event),
+  hotel: sow ? await hotelView(event, raw, rec) : null,
   // A draft of an ITP or a CFAOC with no fixed fees yet can be filled in from the latest one of its kind (Andrew 29 Oct
   // 2026: the May and June ITPs were started nearly empty, so their profit read -$9,400 and $1,600).
   refill: sow && sow.status === "draft" && sowFamily(event) !== "other" && profit(sow, "estimate").fixed === 0 ? (await copyChoices(event)).find((c) => c.family === sowFamily(event)) ?? null : null,
@@ -86,7 +94,8 @@ async function everyOne() {
     const raw = await getSow(e.id);
     const base = { id: e.id, title: e.title, city: e.city ?? "", dayOne: e.dayOne ?? "", lastDay: e.lastDay ?? "" };
     if (!raw) return { ...base, sow: false };
-    const sow = { ...withReceipts(raw, (await getReceipts(e.id)).items), internal: internalOf(raw), stipends: claimed.get(e.id) ?? [] };
+    const rec = await getReceipts(e.id);
+    const sow = { ...withReceipts(raw, rec.items, rec.hotelBills), internal: internalOf(raw), stipends: claimed.get(e.id) ?? [] };
     const figures = (which) => { const t = totals(sow, which), p = profit(sow, which);
       return { atCost: money(t.subtotal - p.fixed), fixed: p.fixed, subtotal: t.subtotal, fee: t.fee, deposit: t.deposit, taxTotal: t.taxTotal, total: t.total, internal: p.internal, profit: p.profit }; };
     return { ...base, sow: true, number: sow.invoice?.number ?? "", status: sow.status, statusAt: sow.statusAt ?? {},
@@ -112,7 +121,7 @@ export default async (req) => {
     const items = [];
     for (const one of String(url.searchParams.get("ids") ?? "").split(",").filter(Boolean).slice(0, 60)) {
       const [e, raw] = await Promise.all([getEvent(one), getSow(one)]);
-      if (e?.kind === "rbh" && raw) items.push({ event: e, sow: withReceipts(raw, (await getReceipts(one)).items), kind });
+      if (e?.kind === "rbh" && raw) { const rec = await getReceipts(one); items.push({ event: e, sow: withReceipts(raw, rec.items, rec.hotelBills), kind }); }
     }
     if (!items.length) return fail("None of those events has a statement of work.", 404);
     const pdf = await buildSowsPdf(items, { title: `ONGIA ${kind === "invoice" ? "invoices" : "statements of work"}` });
@@ -129,8 +138,19 @@ export default async (req) => {
   if (req.method === "GET" && q("doc")) {
     if (!sow) return fail("There is no statement of work yet.", 404);
     const kind = q("doc") === "invoice" ? "invoice" : "sow";
-    const pdf = await buildSowPdf({ event, sow: withReceipts(sow, (await getReceipts(id)).items), kind });
+    const pdf = await buildSowPdf({ event, sow: await counted(id, sow), kind });
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${sow.invoice?.number ?? "SOW"} ${kind === "invoice" ? "Invoice" : "Statement of Work"}.pdf"` } });
+  }
+  // Hotel bills (lib/hotelbill.mjs): the file, what Claude read off it, and the breakdowns saved.
+  const billNoOk = (v) => /^hb[a-z0-9]{4,12}$/.test(String(v ?? ""));
+  if (req.method === "GET" && q("hotelfile")) {
+    const f = billNoOk(q("hotelfile")) ? await getReceiptFile(id, q("hotelfile")) : null;
+    if (!f) return fail("That bill is not on record.", 404);
+    return new Response(f.bytes, { headers: { "content-type": f.type, "content-disposition": `inline; filename="${f.name.replace(/[^\w.\- ]+/g, "_")}"`, "cache-control": "no-store" } });
+  }
+  if (req.method === "GET" && q("hotelread")) {
+    if (!billNoOk(q("hotelread"))) return fail("No such bill.", 404);
+    return json((await getMeta(`hotelbillread:${id}:${q("hotelread")}`)) ?? { state: "none" });
   }
   if (req.method === "GET") return json(await view(event, sow));
 
@@ -212,13 +232,60 @@ export default async (req) => {
     return json(await view(event, next));
   }
 
+  if (req.method === "POST" && q("hotelfile")) {
+    const buffer = await req.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    if (!bytes.length) return fail("That file was empty.");
+    if (bytes.length > MAX_BYTES) return fail("That file is over 5 MB. Save a smaller PDF.", 413);
+    const type = sniff(bytes);
+    if (!type || !TYPES[type]) return fail("Use the hotel's PDF, or a photo (JPEG or PNG).", 415);
+    const existing = billNoOk(q("hotelfile"));
+    if (!existing && ((await getReceipts(id)).hotelBills ?? []).length >= MAX_BILLS) return fail(`${MAX_BILLS} hotel bills at most on one event.`);
+    const billNo = existing ? q("hotelfile") : billId();
+    await putReceiptFile(id, billNo, buffer, { name: fileName(req.headers.get("x-file-name"), `hotel-bill.${TYPES[type]}`), type, size: bytes.length });
+    const key = `hotelbillread:${id}:${billNo}`;
+    if (!anthropicKey()) await putMeta(key, { state: "failed", why: "The desk has no Anthropic API key, so Claude can't read it. Type the breakdown in." });
+    else {
+      await putMeta(key, { state: "reading", startedAt: new Date().toISOString() });
+      try {
+        const r = await fetch(`${url.origin}/api/hotelbill-read-background?event=${encodeURIComponent(id)}&id=${billNo}`, { method: "POST", headers: { "x-admin-key": process.env.ADMIN_KEY ?? "" } });
+        if (r.status >= 400) throw new Error(`the reader answered ${r.status}`);
+      } catch (e) { await putMeta(key, { state: "failed", why: `Couldn't start the reader (${e.message}). Type the breakdown in.` }); }
+    }
+    return json({ id: billNo }, 202);
+  }
+  if (req.method === "PUT" && q("hotel")) {
+    const body = await req.json().catch(() => null);
+    const rec = await getReceipts(id);
+    const ok = cleanBills(body, sow.lines.map((l) => l.id), (rec.items ?? []).map((r) => r.id), rec.hotelBills ?? []);
+    if (ok.problem) return fail(ok.problem);
+    for (const b of ok.ok) {
+      if (b.file) continue;
+      const f = await getReceiptFile(id, b.id);
+      if (!f) continue;
+      b.file = { name: f.name, type: f.type, size: f.bytes.byteLength };
+      // Filed beside the receipts, once, so the bill is with the rest when RBH asks.
+      try {
+        const safe = b.hotel.replace(/[\\/:*?"<>|]+/g, " ");
+        const out = await fileEventDocument({ event, folder: RECEIPTS_FOLDER, name: `${safe} final bill $${b.total.toFixed(2)}.${TYPES[f.type] ?? "pdf"}`, bytes: f.bytes, contentType: f.type });
+        if (!out.skipped) b.filed = { at: out.filedAt, url: out.url, name: out.name };
+      } catch (e) { console.error("hotel bill filing failed", id, e.message); }
+    }
+    const before = (rec.hotelBills ?? []).length;
+    rec.hotelBills = ok.ok;
+    await putReceipts(id, rec);
+    note(sow, name, ok.ok.length ? `Hotel bills: ${ok.ok.map((b) => `${b.hotel} $${b.total.toFixed(2)}${b.split.length ? "" : " (not broken down)"}`).join(", ")}` : before ? "Hotel bills removed" : "Hotel bills saved");
+    await putSow(id, sow);
+    return json(await view(event, sow));
+  }
+
   if (req.method === "PUT") {
     const body = await req.json().catch(() => null);
     if (!body) return fail("Nothing to save.");
     const lines = cleanLines(body.lines, sow.lines);
     // A line with receipts against it can't be deleted: the receipts would have nowhere to count.
     const kept = new Set(lines.map((l) => l.id));
-    const stranded = sow.lines.filter((l) => !kept.has(l.id) && (receipts.items ?? []).some((r) => r.lineId === l.id));
+    const stranded = sow.lines.filter((l) => !kept.has(l.id) && ((receipts.items ?? []).some((r) => r.lineId === l.id) || (receipts.hotelBills ?? []).some((b) => b.split?.some((x) => x.lineId === l.id))));
     if (stranded.length) return fail(`There are receipts against ${stranded.map((l) => `"${l.name}"`).join(", ")}. Move or remove them on the Receipts screen before deleting the line.`, 409);
     // Whether a line was added after approval is the server's to say, never the page's (a page's old copy would put it back).
     const had = new Map(sow.lines.map((l) => [l.id, l]));
@@ -262,7 +329,7 @@ export default async (req) => {
 
   if (req.method === "POST" && q("file")) {
     const kind = q("file") === "invoice" ? "invoice" : "sow";
-    const pdf = await buildSowPdf({ event, sow: withReceipts(sow, (await getReceipts(id)).items), kind });
+    const pdf = await buildSowPdf({ event, sow: await counted(id, sow), kind });
     let out;
     try {
       out = await fileEventDocument({ event, folder: SOW_FOLDER, name: `${sow.invoice.number} ${kind === "invoice" ? "Invoice" : "Statement of Work"}.pdf`, bytes: pdf, contentType: "application/pdf" });
@@ -275,3 +342,21 @@ export default async (req) => {
   }
   return fail("Method not allowed.", 405);
 };
+
+/** The SOW with its receipts and hotel bills folded in, for a PDF. */
+async function counted(eventId, sow) {
+  const rec = await getReceipts(eventId);
+  return withReceipts(sow, rec.items, rec.hotelBills);
+}
+
+/** The hotel bills on an event, each checked against its payments, and the receipts that could be payments on one. */
+async function hotelView(event, raw, rec) {
+  const items = rec.items ?? [];
+  const lineName = new Map((raw.lines ?? []).map((l) => [l.id, l.name]));
+  const bills = (rec.hotelBills ?? []).map((b) => ({ ...b, check: billCheck(b, items) }));
+  return {
+    bills,
+    payments: items.map((r) => ({ id: r.id, vendor: r.vendor, date: r.date, paid: paidOf(r), line: lineName.get(r.lineId) ?? "Other", by: r.paidBy?.name ?? "" }))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date))),
+  };
+}
