@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropicKey } from "./contract.mjs";
+import { fileBlocks } from "./pdfscan.mjs";
 
 /**
  * A hotel's final bill, broken down onto the statement of work (Andrew 1 Dec 2026). The hotel is paid in pieces: a
@@ -153,16 +154,14 @@ isHotelBill is true for any bill from a hotel, resort or venue for an event or a
 /** Read a hotel bill. `client` is only passed by tests. Returns { hotel, total, tax, deposits, balance, split:[{lineId, amount, what}], notes }. */
 export async function readHotelBill(bytes, type, lines, { client = null } = {}) {
   const api = client ?? new Anthropic({ apiKey: anthropicKey() });
-  const data = Buffer.from(bytes).toString("base64");
-  const file = type === "application/pdf"
-    ? { type: "document", source: { type: "base64", media_type: type, data } }
-    : { type: "image", source: { type: "base64", media_type: type, data } };
+  // A PDF of scans goes as a picture of each page: Claude can't see fax-coded scans in a PDF (lib/pdfscan.mjs).
+  const file = await fileBlocks(bytes, type);
   const message = await api.beta.messages.create({
     model: "claude-sonnet-5-5",
     max_tokens: 2000,
     output_config: { format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM,
-    messages: [{ role: "user", content: [file, { type: "text", text: `The event's budget lines are: ${lines.map((l) => l.name).join("; ")}. Break this bill down.` }] }],
+    messages: [{ role: "user", content: [...file, { type: "text", text: `The event's budget lines are: ${lines.map((l) => l.name).join("; ")}. Break this bill down.` }] }],
   });
   if (message.stop_reason === "refusal") throw new Error("Claude declined to read this one.");
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
