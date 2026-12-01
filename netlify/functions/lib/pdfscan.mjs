@@ -55,7 +55,9 @@ function chunk(type, body) {
 export async function fileBlocks(bytes, type) {
   const b64 = (b) => Buffer.from(b).toString("base64");
   if (type !== "application/pdf") return [{ type: "image", source: { type: "base64", media_type: type, data: b64(bytes) } }];
-  const pages = await scannedPages(bytes).catch((e) => { console.error("scan pages failed", e?.message); return null; });
-  return pages ? pages.map((p) => ({ type: "image", source: { type: "base64", media_type: "image/png", data: b64(p) } }))
-    : [{ type: "document", source: { type: "base64", media_type: type, data: b64(bytes) } }];
+  let why = "";
+  const pages = await scannedPages(bytes).catch((e) => { why = String(e?.message ?? e).slice(0, 200); console.error("scan pages failed", why); return null; });
+  // `how` says what went, for checking a read that came back wrong.
+  return Object.assign(pages ? pages.map((p) => ({ type: "image", source: { type: "base64", media_type: "image/png", data: b64(p) } }))
+    : [{ type: "document", source: { type: "base64", media_type: type, data: b64(bytes) } }], { how: pages ? `${pages.length} page pictures` : `the PDF${why ? ` (scans not taken out: ${why})` : ""}` });
 }

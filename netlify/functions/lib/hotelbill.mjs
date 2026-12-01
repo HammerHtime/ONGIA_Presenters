@@ -167,7 +167,7 @@ export async function readHotelBill(bytes, type, lines, { client = null } = {}) 
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error("Claude's answer could not be read."); }
-  return { ...tidyRead(raw, lines), raw: text.slice(0, 4000) };
+  return { ...tidyRead(raw, lines), raw: text.slice(0, 4000), sent: file.how ?? "" };
 }
 
 /** What Claude said, tidied: lines matched by name, amounts to the cent, and a note if it doesn't add up. */
