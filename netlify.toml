@@ -12,6 +12,20 @@
   included_files = ["public/assets/**", "node_modules/pdfjs-dist/legacy/build/**"]
   external_node_modules = ["pdfjs-dist"]
 
+# Reading a scanned PDF (1 Dec 2026) takes each page's scan out with pdfjs (lib/pdfscan.mjs). Bundled by esbuild, pdfjs
+# gave every page back empty on Netlify (the Victoria Delta bill: "0 ops"), so these ship it as it is too.
+[functions."hotelbill-read-background"]
+  included_files = ["public/assets/**", "node_modules/pdfjs-dist/legacy/build/**"]
+  external_node_modules = ["pdfjs-dist"]
+
+[functions."receipt-read-background"]
+  included_files = ["public/assets/**", "node_modules/pdfjs-dist/legacy/build/**"]
+  external_node_modules = ["pdfjs-dist"]
+
+[functions."expense-read-background"]
+  included_files = ["public/assets/**", "node_modules/pdfjs-dist/legacy/build/**"]
+  external_node_modules = ["pdfjs-dist"]
+
 # The nightly backup puts the desk as deployed (pages, functions, config) in the zip beside the data, so these two
 # functions carry the files. Other functions carry only the assets the PDFs use.
 [functions."backup-run-background"]
