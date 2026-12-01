@@ -64,6 +64,9 @@ const CSS = `
 .nrsplit img{flex:0 0 200px;width:200px;height:250px;border-radius:4px;border:1px solid var(--border);object-fit:cover}
 .nrcaps{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
 .nrtabs{display:flex;gap:4px;align-items:center}
+.nrtabs .fchip.inbuf{position:relative;background:#e3f1e8;color:#1f6b3a;border-color:#2f8a4f;padding-right:20px}
+.nrtabs .fchip.inbuf.on{background:#1f6b3a;color:#fff;border-color:#1f6b3a}
+.nrtabs .fchip.inbuf::after{content:"✓";position:absolute;top:-6px;right:-5px;width:16px;height:16px;border-radius:50%;background:#1f6b3a;color:#fff;font-size:10px;line-height:16px;text-align:center;font-weight:700;box-shadow:0 0 0 2px var(--card,#fff)}
 .nrtabs .mini.copy{margin-left:auto}
 .nrcap{background:var(--paper);border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.5;white-space:pre-line}
 .nrlab{font:500 11px var(--fu);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -226,7 +229,9 @@ export async function newsroomScreen(ctx) {
         <div><div class="nrpm"><span style="color:${tc};font-weight:700">${esc(tl)}</span><span>${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span style="color:var(--muted)">${esc(day(s.night))}</span>${s.mode === "sample" ? `<span class="nrsample">Sample</span>` : ""}${s.bigPicture ? `<span style="color:var(--navy);font-weight:700">Bigger picture</span>` : ""}<span style="margin-left:auto;color:${pc};font-weight:600">${s.kind === "brief" ? "Brief: library only" : s.mode === "sample" ? "Post · not sent (sample)" : pl}</span></div>
           <h2>${esc(s.headline)}</h2><a href="${esc(s.source.url)}" target="_blank" rel="noopener" style="font-size:12.5px">Source: ${esc(s.source.name)}${s.source.official ? " (official release)" : ""}</a></div>
         ${s.kind === "brief" ? `<div class="nrcap">${esc(s.summary)}</div><a class="mini" style="align-self:flex-start;text-decoration:none" href="${esc(s.source.url)}" target="_blank" rel="noopener">Read the article ›</a>` : `<div class="nrsplit"><img alt="The post image" src="/api/newsimg?id=${encodeURIComponent(s.id)}">
-          <div class="nrcaps"><div class="nrtabs" role="tablist">${Object.entries(caps).map(([k, l]) => `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}">${l}</button>`).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
+          <div class="nrcaps"><div class="nrtabs" role="tablist">${Object.entries(caps).map(([k, l]) => { const inBuf = (s.buffer?.status === "draft" ? s.buffer.posts ?? [] : []).some((p) => p.service === k);
+            // In Buffer as a draft for this platform (Andrew 1 Dec 2026): the tab goes green with a tick in its corner.
+            return `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}${inBuf ? " inbuf" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}"${inBuf ? ` title="${l}: a draft in Buffer, ready to go" aria-label="${l}, in Buffer"` : ""}>${l}</button>`; }).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
           <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>`}
         ${s.kind === "post" && s.mode !== "sample" ? `<div class="nrline" id="nr-buf"><span class="grow"><b>Buffer</b> · ${s.buffer?.status === "draft" ? `drafts on ${esc((s.buffer.posts ?? []).map((p) => caps[p.service] ?? p.service).join(", "))}${s.buffer.ideaId ? ", your comment as an Idea" : ""}` : "not sent yet"}${s.buffer?.failed?.length ? `<span class="st" style="color:var(--late);display:block">${esc(s.buffer.failed.join(" · "))}</span>` : ""}</span><button type="button" class="mini${s.buffer?.status === "draft" ? "" : " gold"}" id="nr-tobuffer">${s.buffer?.status === "draft" ? "Send again" : "Send to Buffer"}</button></div>` : ""}
         ${s.andrewComment ? `<div><div class="nrtabs"><span class="nrlab">Your comment for LinkedIn</span><button type="button" class="mini copy" id="nr-copyc">Copy</button></div><div class="nrcap">${esc(s.andrewComment)}</div></div>` : ""}
