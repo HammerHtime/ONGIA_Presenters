@@ -151,8 +151,25 @@ Submit the two posts first, then the briefs, each to `?submit=<queue id>`. Fix a
 with everything skipped (with reasons), the updates, and any errors. Reply with one line: how many stories, which two
 are posts, anything refused.
 
-## 7. Buffer (live nights only, once Andrew switches it on)
+## 7. Buffer: the two posts as drafts (live nights only)
 
-Not yet. When it is switched on, each post becomes a **draft** (never queued or published) on ONGIA's three channels
-only (Instagram o.n.g.i.a `6a69a3be4b2d03035f5eee9e`, LinkedIn page ONGIA `6a2a945838b557934583aa10`, X ONGIA
-`6a62cbcae2638b94d7c4829b`; never Andrew's personal LinkedIn), and his comment an Idea tagged "Andrew comment".
+On (Andrew, 1 Dec 2026: "put the newsroom posts, 2 posts, in buffers drafts … Instagram, LinkedIn, and X"). After the
+night is finished, for each of the two **posts** the desk kept (never a brief, never a refused story):
+
+1. Read it back: `GET ?story=<id>` for its `captions`, `image` and `andrewComment`. The picture is at
+   `https://ongia-presenter-agreements.netlify.app/api/newsimg?id=<id>` (public, so Buffer can fetch it).
+2. Make one **draft** on each of ONGIA's three channels with the Buffer `create_post` tool, always
+   `saveToDraft: true` and `schedulingType: "automatic"`, never a mode that queues or publishes:
+   - Instagram o.n.g.i.a `6a69a3be4b2d03035f5eee9e`: `captions.instagram`, the picture as an image asset (alt text:
+     the image headline), `metadata.instagram: { type: "post", shouldShareToFeed: true }`.
+   - LinkedIn page ONGIA `6a2a945838b557934583aa10`: `captions.linkedin`, the picture as an image asset.
+   - X ONGIA `6a62cbcae2638b94d7c4829b`: `captions.x`, the picture as an image asset.
+   Never Andrew's personal LinkedIn, and no other channel. Never `shareNow`, `shareNext`, `addToQueue` or a date.
+3. If the post has an `andrewComment`, make it a Buffer **Idea** (`create_idea`, organization ONGIA), titled with the
+   story's headline, the comment as its text, tagged "Andrew comment" (find the tag with `list_tags`; leave the tag off if
+   it isn't there). It is for him to post under ONGIA's LinkedIn post himself.
+4. Tell the desk: `PUT ?story=<id>&buffer=1` with `{ posts: [{ service, channel, postId }], ideaId }` (the ids Buffer
+   returned), so the story shows Draft.
+
+A draft that Buffer refuses is not retried by another route: put it in the one-line reply. Nothing else in Buffer is
+touched: no edits, no deletes, no other posts.

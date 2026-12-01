@@ -14,6 +14,7 @@ import { typeOf } from "./lib/newsimage.mjs";
  *   GET  /api/newsroom?night=<id>         one night's log
  *   PUT  /api/newsroom                    { on, perNight, topics, sources } the Control room's settings
  *   PUT  /api/newsroom?story=<id>         { keywords } Andrew's keyword changes (new ones join the lists)
+ *   PUT  /api/newsroom?story=<id>&buffer=1  { posts: [{ service, channel, postId }], ideaId } the drafts made in Buffer
  *   POST /api/newsroom?gather=1           { mode: "sample" | "live", daysAgo } gather a night now (in the background, free)
  * The writing task (a scheduled Claude task on Andrew's plan, newsroom/NIGHTLY.md) uses:
  *   GET  /api/newsroom?queue=<id|latest>  the night's gathered stories, ONGIA's recent stories, the story types
@@ -44,6 +45,19 @@ export default async (req) => {
     return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running(), samples: (await getIndex()).filter((s) => s.mode === "sample").length });
   }
 
+  // A post put in Buffer as drafts by the nightly run (Andrew 1 Dec 2026: "put the newsroom posts, 2 posts, in buffers
+  // drafts … Instagram, LinkedIn, and X"): what went, so the story shows Draft. Never queued or published from here.
+  if (req.method === "PUT" && q.get("story") && q.get("buffer")) {
+    const s = await getStory(q.get("story"));
+    if (!s) return fail("No such story.", 404);
+    const body = await req.json().catch(() => ({}));
+    const posts = (Array.isArray(body.posts) ? body.posts : []).slice(0, 6)
+      .map((p) => ({ service: text(p?.service, 20), channel: text(p?.channel, 40), postId: text(p?.postId, 40) })).filter((p) => p.service && p.postId);
+    if (!posts.length) return fail("Say which drafts were made.");
+    s.buffer = { status: "draft", posts, ...(text(body.ideaId, 40) ? { ideaId: text(body.ideaId, 40) } : {}), at: new Date().toISOString(), by };
+    await putStory(s); await saveToIndex([s]);
+    return json({ story: s });
+  }
   if (req.method === "PUT" && q.get("story")) {
     const s = await getStory(q.get("story"));
     if (!s) return fail("No such story.", 404);

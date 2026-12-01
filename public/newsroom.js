@@ -308,7 +308,7 @@ export async function newsroomScreen(ctx) {
       <div class="nrline"><span class="grow">A night: up to</span><input class="nrnum" type="number" id="nr-articles" min="1" max="15" value="${st.perNight.articles}" aria-label="Stories a night"> stories, top <input class="nrnum" type="number" id="nr-posts" min="0" max="4" value="${st.perNight.posts}" aria-label="Posts a night"> as posts<button type="button" class="mini" id="nr-savepn">Save</button></div>
       <div class="nrline"><span class="grow">Writing</span><span class="st" style="color:var(--done)">On your Claude plan, no charge per story</span></div>
       <div class="nrline"><span class="grow">Samples in the library · ${h.samples ?? 0}</span><button type="button" class="mini" id="nr-clear"${h.samples ? "" : " disabled"}>Clear samples</button></div>
-      <div class="nrline"><span class="grow">Buffer</span><span class="st" style="color:var(--muted)">Not connected yet: nights fill the library only</span></div>
+      <div class="nrline"><span class="grow">Buffer</span><span class="st" style="color:var(--done)">The night's posts go in as drafts on Instagram, LinkedIn and X. You publish them.</span></div>
       <details><summary>Subjects · ${st.topics.length}</summary><textarea id="nr-topics" aria-label="Subjects, one a line">${esc(st.topics.join("\n"))}</textarea><button type="button" class="mini" id="nr-savet">Save subjects</button></details>
       <details><summary>Sources · ${src.feeds.length} feeds, ${src.officialSites.length} police and agency sites, ${src.newsQueries.length} news searches${st.sources ? " (changed here)" : ""}</summary>
         <p class="hint">Feeds, one a line: name | address | official (yes/no)</p><textarea id="nr-feeds">${esc(src.feeds.map((f) => `${f.name} | ${f.url} | ${f.official ? "yes" : "no"}`).join("\n"))}</textarea>
@@ -320,7 +320,7 @@ export async function newsroomScreen(ctx) {
     const $ = (id) => document.getElementById(id);
     const save = async (patch, msg) => { try { await api("/newsroom", { method: "PUT", body: JSON.stringify(patch) }); toast(msg); newsroomScreen(ctx); } catch (e) { toast(e.message); } };
     $("nr-on").onclick = () => {
-      if (!st.on && !confirm("Switch the Newsroom on? It will run every night at 2 a.m. Toronto. Until Buffer is connected, nights fill the library only; nothing is posted.")) return;
+      if (!st.on && !confirm("Switch the Newsroom on? It will run every night at 2 a.m. Toronto. Each night's posts go to Buffer as drafts; nothing is published.")) return;
       save({ on: !st.on }, st.on ? "Switched off." : "Switched on.");
     };
     $("nr-savepn").onclick = () => save({ perNight: { articles: Number($("nr-articles").value), posts: Number($("nr-posts").value) } }, "Saved.");
