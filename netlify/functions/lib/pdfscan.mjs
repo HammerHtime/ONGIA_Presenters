@@ -8,11 +8,22 @@ import { deflateSync } from "node:zlib";
  */
 export async function scannedPages(bytes, opts = {}) { return (await scanned(bytes, opts)).pages; }
 
-async function scanned(bytes, { max = 20 } = {}) {
+async function scanned(bytes, opts = {}) {
+  // pdf.js's own warnings, kept with the answer when no scan comes out.
+  const said = [], log = console.log, warn = console.warn;
+  console.log = console.warn = (...a) => { said.push(a.join(" ").slice(0, 160)); };
+  try {
+    const r = await scanPages(bytes, opts);
+    if (!r.pages && said.length) r.why = `${r.why ?? ""}; pdf.js said: ${[...new Set(said)].slice(0, 4).join(" | ")}`;
+    return r;
+  } finally { console.log = log; console.warn = warn; }
+}
+
+async function scanPages(bytes, { max = 20 } = {}) {
   globalThis.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   // A copy: pdf.js takes over the memory it is given, and the caller still needs the file.
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes).slice(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true, isOffscreenCanvasSupported: false, verbosity: 0 }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes).slice(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true, isOffscreenCanvasSupported: false, verbosity: 1 }).promise;
   const out = [], why = [];
   for (let n = 1; n <= Math.min(doc.numPages, max); n++) {
     const page = await doc.getPage(n);
