@@ -76,6 +76,7 @@ ok("Claude's breakdown lands on the lines by name, and adds up", read.split.leng
 const wrong = tidyRead({ isHotelBill: true, total: 19734.87, tax: 0, split: [{ line: "Hotel", amount: 100, what: "" }] }, lines);
 ok("if it doesn't add up, it says so", !wrong.adds && /check them against the bill/.test(wrong.notes));
 ok("not a hotel bill: said plainly", tidyRead({ isHotelBill: false }, lines).isHotelBill === false);
+ok("a \"no\" with figures on it is worked with anyway", tidyRead({ isHotelBill: false, total: 100, tax: 5, split: [{ line: "Hotel", amount: 95, what: "" }] }, lines).split.length === 1);
 
 // The reader, with a stand-in for Anthropic.
 let asked = null;

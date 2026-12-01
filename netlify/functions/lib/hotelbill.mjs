@@ -148,7 +148,7 @@ Return:
   anything else on the closest line. One entry per line, amounts to the cent, and "what" a few words on what is in it.
   The split plus the tax must come to the total exactly.
 - notes: one short sentence if anything is odd or you were unsure, otherwise null.
-If this is not a hotel bill, set isHotelBill false and leave the rest null or empty.`;
+isHotelBill is true for any bill from a hotel, resort or venue for an event or a group: a master bill, folio, event invoice, banquet check or final statement, whatever it is titled. Set it false only for something that isn't a bill at all (a contract, a menu, a letter on its own), and then leave the rest null or empty.`;
 
 /** Read a hotel bill. `client` is only passed by tests. Returns { hotel, total, tax, deposits, balance, split:[{lineId, amount, what}], notes }. */
 export async function readHotelBill(bytes, type, lines, { client = null } = {}) {
@@ -168,12 +168,13 @@ export async function readHotelBill(bytes, type, lines, { client = null } = {}) 
   const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error("Claude's answer could not be read."); }
-  return tidyRead(raw, lines);
+  return { ...tidyRead(raw, lines), raw: text.slice(0, 4000) };
 }
 
 /** What Claude said, tidied: lines matched by name, amounts to the cent, and a note if it doesn't add up. */
 export function tidyRead(raw, lines) {
-  if (raw?.isHotelBill === false) return { isHotelBill: false, split: [], notes: "That doesn't look like a hotel bill." };
+  // Only a "no" with nothing read off it is a no: a bill Claude found figures on is worked with either way.
+  if (raw?.isHotelBill === false && num(raw?.total) === null && !(raw?.split ?? []).length) return { isHotelBill: false, split: [], notes: "That doesn't look like a hotel bill." };
   const byName = new Map(lines.map((l) => [l.name.toLowerCase(), l.id]));
   const split = [];
   for (const s of raw?.split ?? []) {
