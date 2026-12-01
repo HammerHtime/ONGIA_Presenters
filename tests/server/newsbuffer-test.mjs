@@ -14,10 +14,11 @@ let asked = [];
 const fake = (answer) => async (url, init) => {
   const body = JSON.parse(init.body);
   asked.push({ url, auth: init.headers.authorization, ...body });
-  if (/createIdea/.test(body.query)) return new Response(JSON.stringify({ data: { createIdea: [{ __typename: "Idea", id: "idea00000000000000000001" }] } }));
+  if (/createIdea/.test(body.query)) return new Response(JSON.stringify({ data: { createIdea: { __typename: "Idea", id: "idea00000000000000000001" } } }));
   return new Response(JSON.stringify(answer(body)));
 };
-const allGood = (body) => ({ data: { createPost: body.variables.input.map((_, i) => ({ __typename: "PostActionSuccess", post: { id: `post0000000000000000000${i}`, status: "draft" } })) } });
+let seq = 0;
+const allGood = () => ({ data: { createPost: { __typename: "PostActionSuccess", post: { id: `post00000000000000000${String(seq++).padStart(3, "0")}`, status: "draft" } } } });
 const story = (id, extra = {}) => ({ id, kind: "post", night: "2026-12-02", mode: "live", headline: "Eleven arrested in a criminals-for-hire network", keywords: {},
   image: { headline: "Police say brokers hired young people" }, buffer: { status: "none" },
   captions: { linkedin: "LinkedIn words https://www.yrp.ca/news/x #ONGIA", instagram: "Instagram words. Link in bio #ONGIA",
@@ -35,14 +36,14 @@ console.log("— a post into Buffer");
 await N.putStory(story("20261202-aaaaaaaaaa"));
 asked = [];
 let r = await B.sendToBuffer("20261202-aaaaaaaaaa", { key: "k-test", fetcher: fake(allGood) });
-const posts = asked[0].variables.input;
-ok("three drafts, one call, to Buffer's API with the key", asked[0].url === "https://api.buffer.com" && asked[0].auth === "Bearer k-test" && posts.length === 3);
+const posts = asked.filter((a) => /createPost/.test(a.query)).map((a) => a.variables.input);
+ok("three drafts, one request each, to Buffer's API with the key", asked[0].url === "https://api.buffer.com" && asked[0].auth === "Bearer k-test" && posts.length === 3 && !Array.isArray(posts[0]));
 ok("drafts only: saveToDraft on every one, never a date or publish now", posts.every((p) => p.saveToDraft === true && !p.dueAt && p.mode === "addToQueue"));
 ok("only ONGIA's Instagram, LinkedIn page and X; never Andrew's personal LinkedIn", JSON.stringify(posts.map((p) => p.channelId).sort()) === JSON.stringify(["6a2a945838b557934583aa10", "6a62cbcae2638b94d7c4829b", "6a69a3be4b2d03035f5eee9e"]) && !JSON.stringify(asked).includes(PERSONAL));
 ok("each with its own caption and the post's picture at its public address, with alt text", posts.find((p) => p.channelId === "6a69a3be4b2d03035f5eee9e").text.startsWith("Instagram words") && posts.every((p) => p.assets[0].image.url === "https://ongia-presenter-agreements.netlify.app/api/newsimg?id=20261202-aaaaaaaaaa" && p.assets[0].image.metadata.altText));
 ok("Instagram as a feed post", posts.find((p) => p.channelId === "6a69a3be4b2d03035f5eee9e").metadata.instagram.type === "post");
 ok("X gets the fitted caption", xLen(posts.find((p) => p.channelId === "6a62cbcae2638b94d7c4829b").text) <= 280);
-ok("Andrew's comment becomes an Idea in ONGIA's organization", asked.some((a) => /createIdea/.test(a.query) && a.variables.input[0].organizationId === "69d8713e4a6a8cafaf08229d" && /Who is hiring/.test(a.variables.input[0].content.text)));
+ok("Andrew's comment becomes an Idea in ONGIA's organization", asked.some((a) => /createIdea/.test(a.query) && a.variables.input.organizationId === "69d8713e4a6a8cafaf08229d" && /Who is hiring/.test(a.variables.input.content.text)));
 let s = await N.getStory("20261202-aaaaaaaaaa");
 ok("the story shows Draft, with the three drafts and the Idea", r.ok && s.buffer.status === "draft" && s.buffer.posts.length === 3 && s.buffer.ideaId === "idea00000000000000000001");
 asked = [];
@@ -53,7 +54,7 @@ console.log("— when it doesn't go");
 await N.putStory(story("20261202-bbbbbbbbbb", { andrewComment: "" }));
 r = await B.sendToBuffer("20261202-bbbbbbbbbb", { key: "", fetcher: fake(allGood) });
 ok("no key: said plainly, nothing sent", !r.ok && /BUFFER_API_KEY/.test(r.failed[0]));
-r = await B.sendToBuffer("20261202-bbbbbbbbbb", { key: "k", fetcher: fake((b) => ({ data: { createPost: b.variables.input.map((p, i) => (i === 2 ? { __typename: "InvalidInputError", message: "Text is too long" } : { __typename: "PostActionSuccess", post: { id: `p${i}aaaaaaaaaaaaaaaaaaaaaa` } })) } })) });
+r = await B.sendToBuffer("20261202-bbbbbbbbbb", { key: "k", fetcher: fake((b) => ({ data: { createPost: b.variables.input.channelId === "6a62cbcae2638b94d7c4829b" ? { __typename: "InvalidInputError", message: "Text is too long" } : { __typename: "PostActionSuccess", post: { id: `p${b.variables.input.channelId.slice(0, 4)}aaaaaaaaaaaaaaaaaaaa` } } } })) });
 s = await N.getStory("20261202-bbbbbbbbbb");
 ok("one channel refused: the others are kept, and what failed is on the story", !r.ok && s.buffer.status === "draft" && s.buffer.posts.length === 2 && /Text is too long/.test(s.buffer.failed.join(" ")));
 await N.putStory(story("20261202-cccccccccc"));

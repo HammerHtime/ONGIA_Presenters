@@ -32,9 +32,9 @@ export function fitX(text, max = 280) {
   return t;
 }
 
-const POST = `mutation Draft($input: [CreatePostInput]!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }`;
-const POST_PLAIN = `mutation Draft($input: [CreatePostInput]!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } } }`;
-const IDEA = `mutation Idea($input: [CreateIdeaInput]!) { createIdea(input: $input) { __typename ... on Idea { id } ... on IdeaResponse { idea { id } } } }`;
+const POST = `mutation Draft($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }`;
+const POST_PLAIN = `mutation Draft($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } } }`;
+const IDEA = `mutation Idea($input: CreateIdeaInput!) { createIdea(input: $input) { __typename ... on Idea { id } ... on IdeaResponse { idea { id } } } }`;
 
 async function gql(query, variables, { key, fetcher = fetch }) {
   const r = await fetcher(BUFFER_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ query, variables }) });
@@ -53,17 +53,18 @@ async function drafts(s, opts) {
     channelId: c.id, text: text[c.service], schedulingType: "automatic", mode: "addToQueue", saveToDraft: true, assets,
     ...(c.service === "instagram" ? { metadata: { instagram: { type: "post", shouldShareToFeed: true } } } : {}),
   }));
-  let r = await gql(POST, { input }, opts);
-  // The docs' own example names MutationError; if this schema doesn't have it, ask again without it.
-  if (r.errors?.some((e) => /MutationError/.test(e.message ?? ""))) r = await gql(POST_PLAIN, { input }, opts);
-  if (r.errors?.length) return { made: [], failed: [`Buffer said: ${r.errors.map((e) => e.message).join("; ").slice(0, 300)}`] };
-  const out = r.data?.createPost ?? [];
+  // One post a request (Buffer's createPost takes a single CreatePostInput, 1 Dec 2026).
   const made = [], failed = [];
-  input.forEach((inp, i) => {
-    const c = CHANNELS.find((x) => x.id === inp.channelId), res = out[i];
+  let query = POST;
+  for (const inp of input) {
+    const c = CHANNELS.find((x) => x.id === inp.channelId);
+    let r = await gql(query, { input: inp }, opts);
+    // The docs' own example names MutationError; if this schema doesn't have it, ask again without it.
+    if (r.errors?.some((e) => /MutationError/.test(e.message ?? ""))) { query = POST_PLAIN; r = await gql(query, { input: inp }, opts); }
+    const res = r.data?.createPost;
     if (res?.post?.id) made.push({ service: c.service, channel: c.id, postId: res.post.id });
-    else failed.push(`${c.name}: ${res?.message || res?.__typename || "no answer"}`);
-  });
+    else failed.push(`${c.name}: ${r.errors?.map((e) => e.message).join("; ").slice(0, 300) || res?.message || res?.__typename || "no answer"}`);
+  }
   return { made, failed };
 }
 
@@ -83,8 +84,8 @@ export async function sendToBuffer(id, { key = process.env.BUFFER_API_KEY, fetch
   let ideaId = "";
   if (made.length && s.andrewComment) {
     try {
-      const r = await gql(IDEA, { input: [{ organizationId: ORG, content: { title: `Andrew comment: ${s.headline}`.slice(0, 200), text: `For Andrew to post under ONGIA's LinkedIn post.\n\n${s.andrewComment}`, services: ["linkedin"], media: [] } }] }, opts);
-      const x = r.data?.createIdea?.[0];
+      const r = await gql(IDEA, { input: { organizationId: ORG, content: { title: `Andrew comment: ${s.headline}`.slice(0, 200), text: `For Andrew to post under ONGIA's LinkedIn post.\n\n${s.andrewComment}`, services: ["linkedin"], media: [] } } }, opts);
+      const x = r.data?.createIdea;
       ideaId = x?.id || x?.idea?.id || "";
       if (!ideaId) failed.push(`Your comment as an Idea: ${r.errors?.map((e) => e.message).join("; ") || x?.message || "no answer"}`);
     } catch (e) { failed.push(`Your comment as an Idea: ${e.message}`); }
