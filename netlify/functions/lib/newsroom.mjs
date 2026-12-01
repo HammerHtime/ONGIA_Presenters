@@ -17,6 +17,7 @@
  *
  * A "sample" night does all of it but sends nothing and marks nothing covered.
  */
+import { fitX } from "./newsbuffer.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -322,7 +323,7 @@ export async function submitStory(queueId, body) {
     // A library story is a summary, what it connects to and the link; no ONGIA view (Andrew, 28 Nov 2026). Only the
     // two posts carry ONGIA's view, in their captions.
     headline: clean(body.headline, 200), summary: clean(body.summary, 1500), commentary: kind === "post" ? clean(body.commentary, 3000) : "",
-    captions: kind === "post" ? { linkedin: clean(body.captions?.linkedin), instagram: clean(body.captions?.instagram, 2500), x: clean(body.captions?.x, 300) } : null,
+    captions: kind === "post" ? { linkedin: clean(body.captions?.linkedin), instagram: clean(body.captions?.instagram, 2500), x: fitX(clean(body.captions?.x, 1200)) } : null,
     image: kind === "post" ? { kicker: clean(body.image?.kicker, 80), headline: clean(body.image?.headline, 140), line: clean(body.image?.line, 140), view: clean(body.image?.view, 500), source: clean(body.image?.source, 120), figures: (Array.isArray(body.image?.figures) ? body.image.figures : []).slice(0, 3).map((f) => ({ value: clean(f?.value, 24), label: clean(f?.label, 50) })).filter((f) => f.value), date: longDate(/^\d{4}-\d{2}-\d{2}/.test(String(body.source?.published ?? "")) ? String(body.source.published).slice(0, 10) : q.night) } : null,
     andrewComment: kind === "post" ? clean(body.andrewComment, 4000) : "",
     source: { name: clean(body.source?.name, 160), url: clean(body.source?.url, 600), official: !!body.source?.official, published: clean(body.source?.published, 60) },
