@@ -2,7 +2,7 @@ import { esc } from "./text.mjs";
 import { layout } from "./mail.mjs";
 import { siteUrl } from "./site.mjs";
 import { formatDate } from "./deadlines.mjs";
-import { dollars, andList, refsOf, transfersOf } from "./expenses.mjs";
+import { dollars, andList, refsOf, transfersOf, paidOnCard } from "./expenses.mjs";
 
 /**
  * The emails ONGIA Expenses sends: to the people who approve a claim, to the person claiming when it is sent back,
@@ -50,7 +50,7 @@ const count = (n, one, many) => (n === 1 ? `One ${one}` : n < 10 ? `${["Zero", "
 // One line per item, its amount on the right, the total under them: a quick look, not the claim itself. A long name is
 // cut so each item stays on one line on a phone.
 const ITEMS_SHOWN = 15;
-const itemName = (l) => l.kind === "mileage" ? `Mileage${l.from || l.to ? `: ${l.from || "?"} to ${l.to || "?"}` : ""}` : `${l.refund ? "Refund: " : ""}${l.paidTo || (l.kind === "noreceipt" ? "No receipt" : "Receipt")}`;
+const itemName = (l) => l.kind === "mileage" ? `Mileage${l.from || l.to ? `: ${l.from || "?"} to ${l.to || "?"}` : ""}` : `${l.refund ? "Refund: " : ""}${paidOnCard(l) ? "ONGIA card: " : ""}${l.paidTo || (l.kind === "noreceipt" ? "No receipt" : "Receipt")}`;
 const cut = (s, n = 30) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const CELL = "padding:7px 0;border-bottom:1px solid #e6e1d5;vertical-align:middle";
 // Beside each amount, its receipt check (Andrew, 3 Nov 2026: "a green check mark to the right of the amount indicating
@@ -73,7 +73,10 @@ function itemsTable(lines, total) {
   const rows = sorted.slice(0, ITEMS_SHOWN).map((l) =>
     `<tr><td style="${CELL};padding-right:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(cut(itemName(l)))}</td><td style="${CELL};width:90px;text-align:right;white-space:nowrap">${l.amount === null || l.amount === undefined ? "" : dollars(l.amount)}</td>${markCell(markOf(l))}</tr>`);
   if (sorted.length > ITEMS_SHOWN) rows.push(`<tr><td style="${CELL};color:#767f92" colspan="3">and ${sorted.length - ITEMS_SHOWN} more</td></tr>`);
-  rows.push(`<tr><td style="padding:9px 12px 0 0;font-weight:700">Total</td><td style="padding:9px 0 0;width:90px;text-align:right;white-space:nowrap;font-weight:700">${dollars(total)}</td><td style="width:26px"></td></tr>`);
+  // ONGIA card lines are listed, then taken off: the total is what is paid back.
+  const card = Math.round(lines.filter(paidOnCard).reduce((n, l) => n + (Number(l.amount) || 0), 0) * 100) / 100;
+  if (card) rows.push(`<tr><td style="${CELL};padding-right:12px">Less: on the ONGIA card</td><td style="${CELL};width:90px;text-align:right;white-space:nowrap">${dollars(-card)}</td><td style="width:26px"></td></tr>`);
+  rows.push(`<tr><td style="padding:9px 12px 0 0;font-weight:700">${card ? "Paid back" : "Total"}</td><td style="padding:9px 0 0;width:90px;text-align:right;white-space:nowrap;font-weight:700">${dollars(total)}</td><td style="width:26px"></td></tr>`);
   const table = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.35;margin:0 0 16px">${rows.join("")}</table>`;
   // What the marks mean, only those that show.
   const used = Object.keys(MARKS).filter((m) => sorted.slice(0, ITEMS_SHOWN).some((l) => markOf(l) === m));

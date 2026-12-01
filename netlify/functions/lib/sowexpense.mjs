@@ -1,6 +1,6 @@
 import { getEvent, getSow, getReceipts, putReceipts, putReceiptFile, deleteReceiptFile, getClaimFile, getClaimRead, getClaim, listClaimIds, listClaimLines } from "./store.mjs";
 import { fileEventDocument, RECEIPTS_FOLDER } from "./graph.mjs";
-import { hstOf, sowLinesFor, isStipend } from "./expenses.mjs";
+import { hstOf, sowLinesFor, isStipend, paidOnCard } from "./expenses.mjs";
 import { isDuplicate } from "./receipts.mjs";
 
 /**
@@ -44,7 +44,11 @@ export async function syncClaimToSow(claim, lines, { origin = "" } = {}) {
     }
     for (const line of want) {
       const had = rec.items.find((i) => i.source?.claim === claim.id && i.source.line === line.id);
-      if (had) { if (had.lineId !== line.sowLineId) { had.lineId = line.sowLineId; had.movedAt = new Date().toISOString(); changed = true; } continue; }
+      if (had) {
+        if (had.lineId !== line.sowLineId) { had.lineId = line.sowLineId; had.movedAt = new Date().toISOString(); changed = true; }
+        if (paidOnCard(line) && had.paidBy?.email !== "ongia-card") { had.paidBy = { email: "ongia-card", name: "ONGIA card" }; changed = true; }
+        continue;
+      }
       const read = await getClaimRead(claim.id, line.id).catch(() => null);
       const total = money(line.amount ?? 0);
       const readTax = Number(read?.found?.tax);
@@ -55,7 +59,7 @@ export async function syncClaimToSow(claim, lines, { origin = "" } = {}) {
       if (same) { same.source = { ...source, linked: true }; changed = true; continue; }
       const id = itemId(claim.id, line.id);
       const file = line.kind === "receipt" ? await getClaimFile("file", claim.id, line.id).catch(() => null) : null;
-      const item = { id, lineId: line.sowLineId, otherNote: "", ...c, ...(claim.payee?.email ? { paidBy: { email: claim.payee.email, name: claim.payee.name } } : claim.owner?.email ? { paidBy: { email: claim.owner.email, name: claim.owner.name } } : {}),
+      const item = { id, lineId: line.sowLineId, otherNote: "", ...c, ...(paidOnCard(line) ? { paidBy: { email: "ongia-card", name: "ONGIA card" } } : claim.payee?.email ? { paidBy: { email: claim.payee.email, name: claim.payee.name } } : claim.owner?.email ? { paidBy: { email: claim.owner.email, name: claim.owner.name } } : {}),
         name: file?.name ?? null, type: file?.type ?? null, size: file?.bytes?.byteLength ?? 0,
         addedBy: claim.owner?.name ?? "", addedAt: new Date().toISOString(), confirmedAt: new Date().toISOString(), confirmedBy: "expense claim, approved", readBy: "claim", source };
       if (file) {
