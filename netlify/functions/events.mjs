@@ -81,6 +81,7 @@ export default async (req) => {
     if (url.searchParams.get("lead")) return setLead(id, body);
     if (url.searchParams.get("room")) return setRoom(id, body);
     if (url.searchParams.get("hotel")) return setHotel(id, body, canCost);
+    if (url.searchParams.get("hotels")) return setMoreHotels(id, body, canCost);
     const presenterId = url.searchParams.get("presenter");
     if (presenterId && url.searchParams.get("arranged")) return setArranged(id, presenterId, body, who);
     return presenterId ? updatePresenter(id, presenterId, body) : updateEvent(id, body, canCost);
@@ -120,6 +121,35 @@ async function setHotel(id, body, canCost) {
   await putEvent(event);
   return json({ ok: true, hotel: event.hotel });
 }
+
+/**
+ * The event's other hotels (Andrew 1 Dec 2026: the ITP week has "one at the Pure Hotel … one in hotel in Quebec City for
+ * Wednesday night and Thursday morning … and … a hotel in Montreal", two contracts). The first hotel stays `hotel`, as it
+ * always was: presenters' letters, the website and the booking reminders use it alone. The others are `moreHotels`, each
+ * with its own id, the same fields, and its own contract (contract.mjs, &hotel=<id>). A hotel taken off loses its contract.
+ */
+export const HOTEL_ID = /^h[a-z0-9]{4,12}$/;
+async function setMoreHotels(id, body, canCost) {
+  const event = await getEvent(id);
+  if (!event) return fail("No such event.", 404);
+  const list = Array.isArray(body?.hotels) ? body.hotels.slice(0, 5) : null;
+  if (!list) return fail("Expected { hotels }.");
+  const had = new Map((event.moreHotels ?? []).map((h) => [h.id, h]));
+  const next = [];
+  for (const h of list) {
+    const old = HOTEL_ID.test(String(h?.id ?? "")) ? had.get(h.id) : null;
+    const clean = hideCostsFromEdit(cleanHotel(h, old), event, canCost);
+    if (!clean?.name) return fail("Give each hotel its name.");
+    next.push({ id: old?.id ?? `h${Math.random().toString(36).slice(2, 9)}`, ...clean, for: text(h?.for, 120) });
+  }
+  const kept = new Set(next.map((h) => h.id));
+  for (const hid of had.keys()) if (!kept.has(hid)) await dropHotelContract(id, hid);
+  event.moreHotels = next;
+  event.updatedAt = new Date().toISOString();
+  await putEvent(event);
+  return json({ ok: true, moreHotels: event.moreHotels });
+}
+const dropHotelContract = (id, hid) => Promise.all(["contract", "contractread", "contractsign", "contractsigned"].map((k) => deleteKey(`${k}:${id}~${hid}`)));
 
 /**
  * The switch at the top of an event: may the desk email this event's attendees
@@ -556,6 +586,7 @@ async function deleteEvent(id, canCost = true) {
   // So do the survey's answers and the would-be presenters' names (the summary PDF and spreadsheets are made from them).
   await deleteSurveyData(id);
   for (const f of event.welcomeFiles ?? []) await deleteKey(`wfile:${id}:${f.id}`);
+  for (const h of event.moreHotels ?? []) await dropHotelContract(id, h.id);
   await Promise.all([deleteKey(`contract:${id}`), deleteKey(`contractread:${id}`), deleteKey(`attendees:${id}`), deleteKey(`meta:budget:${id}`),
     deleteKey(`agenda:${id}`), deleteKey(`agendaread:${id}`), deleteKey(`inbox:${id}`), deleteKey(`sheet:${id}`), deleteKey(`sow:${id}`), deleteKey(`meta:reports:${id}`)]);
   await deleteKey(`event:${id}`);

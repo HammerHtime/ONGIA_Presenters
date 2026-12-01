@@ -273,7 +273,13 @@ export async function behindTemplate(event) {
 export function keyDates(event, today = todayIso()) {
   const out = [];
   const cut = event.hotel?.cutoff;
-  if (cut) out.push({ what: "Hotel cut-off", date: cut, readable: formatDate(cut), passed: cut < today, late: false, kind: "cutoff" });
+  const more = (event.moreHotels ?? []).filter((h) => h?.name);
+  if (cut) out.push({ what: more.length && event.hotel?.name ? `Hotel cut-off · ${event.hotel.name}` : "Hotel cut-off", date: cut, readable: formatDate(cut), passed: cut < today, late: false, kind: "cutoff" });
+  // The event's other hotels (events.mjs, moreHotels): each one's cut-off and food and beverage date.
+  for (const h of more) {
+    if (h.cutoff) out.push({ what: `Hotel cut-off · ${h.name}`, date: h.cutoff, readable: formatDate(h.cutoff), passed: h.cutoff < today, late: false, kind: "cutoff" });
+    if (h.foodAndBev) out.push({ what: `Food and beverage numbers · ${h.name}`, date: h.foodAndBev, readable: formatDate(h.foodAndBev), passed: h.foodAndBev < today, late: false, kind: "cutoff" });
+  }
   for (const t of checklistOf(event, today).tasks) {
     if (!t.due || t.done || t.na) continue;
     out.push({ what: t.what.replace(/\s*\([^)]*\)\s*$/, ""), date: t.due, readable: t.dueReadable, passed: false, late: t.late, kind: "job" });

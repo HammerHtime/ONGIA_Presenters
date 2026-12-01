@@ -1367,6 +1367,11 @@
   .lok,.lprobs .lok{background:var(--done-bg);border:1px solid var(--done);color:var(--done);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
 
   /* Configuration that is read once, not on every visit. */
+  .mh{margin-top:16px;border-top:1px solid var(--hair);padding-top:10px} .mhtop{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px} .mhtop .hint{margin:0;font-size:13px}
+  .mhrow{display:flex;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid var(--hair);font-size:14px} .mhrow.on{font-weight:600}
+  .mhn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .mhfor{color:var(--ink-mid);font-weight:400} .mhd{white-space:nowrap;color:var(--ink-mid);font-size:13px}
+  .mhbody{padding:10px 0 6px} .mhadd{display:flex;gap:8px;margin-top:10px;align-items:center} .mhadd input{margin:0;flex:1;min-width:0;max-width:320px}
+  @media (max-width:560px){ .mhfor{display:none} }
   .settings{border-top:1px solid var(--hair);margin-top:18px}
   .settings>summary{cursor:pointer;padding:13px 0 3px;font-family:var(--fu);font-size:11px;letter-spacing:.13em;
     text-transform:uppercase;color:var(--muted)}
@@ -7935,6 +7940,8 @@ function downloadsScreen(events, D, ct = null) {
       ["Rooming list", "Hotel", `/rooming?event=${id}&csv=1`, "Rooming list.csv", ev.hotel?.name || (ev.roomingGuests ?? []).length ? "" : "No hotel yet"],
       ["Hotel contract", "Records", `/contract?event=${id}&file=1`, "contract.pdf", ct?.file ? "" : "None uploaded"],
       ["Hotel contract, signed", "Hotel", `/contract?event=${id}&signed=1`, "contract-signed.pdf", ct?.sign?.state === "done" ? "" : "Not signed yet"],
+      // The event's other hotels, each with its own contract (Hotel card, Other hotels).
+      ...(ev.moreHotels ?? []).map((h) => [`Hotel contract: ${h.name}`, "Records", `/contract?event=${id}&hotel=${encodeURIComponent(h.id)}&file=1`, "contract.pdf", ""]),
     ]],
     ["Survey", [
       ["QR codes, all days", "Print", `/survey?event=${id}&qr=all`, "Survey QR codes.pdf", ev.survey ? "" : "No survey"],
@@ -9919,7 +9926,8 @@ function hotelCard(ev, C) {
   const sign = C?.sign?.state === "done" && !C.sign.stale;
   const state = hotelLocked(ev) ? `<span class="ok-t">Confirmed ✓</span>` : sign ? `<span class="wt-t">Signed · confirm?</span>` : C?.file ? `<span class="wt-t">Contract in</span>` : `<span class="bad-t">No contract</span>`;
   const line = [h.name ? `<b>${esc(h.name)}</b>` : `<span class="bad-t">No hotel yet</span>`, !hidden && h.rate ? esc(String(h.rate).split(/[,(]/)[0].trim()) : "",
-    h.cutoff ? `cut-off ${esc(day(h.cutoff))}${past ? " (passed)" : ""}` : "no cut-off", namesDueOf(), state].filter(Boolean).join(" · ");
+    h.cutoff ? `cut-off ${esc(day(h.cutoff))}${past ? " (passed)" : ""}` : "no cut-off", namesDueOf(), state,
+    ev.moreHotels?.length ? `+${ev.moreHotels.length} other hotel${ev.moreHotels.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
   let open = false; try { open = localStorage.getItem(`ongia-hotel-open-${ev.id}`) === "1"; } catch {}
   const f = (id, label, value, { type = "text", ph = "", hint = "" } = {}) => `<div class="field" style="margin:0"><label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(value ?? "")}"${ph ? ` placeholder="${esc(ph)}"` : ""}>${hint ? `<p class="hint" style="margin:6px 0 0">${hint}</p>` : ""}</div>`;
   return `<details class="card clfold hotelfold" id="hotelfold"${open ? " open" : ""}><summary><h2>Hotel</h2><span class="s">${line}</span>${!hotelLocked(ev) && ev.canEdit !== false && (sign || C?.file) ? `<button type="button" class="mini gold" data-hotelconfirm>Confirm</button>` : ""}<span class="ibcaret" aria-hidden="true">▾</span></summary>
@@ -9938,7 +9946,71 @@ function hotelCard(ev, C) {
       <p class="hint" id="hotelhint" style="margin:8px 0 0"></p>
       ${hidden ? `<input id="e-hnotes" type="hidden" value="">` : `<div class="field"><label for="e-hnotes">Anything else from the contract</label><textarea id="e-hnotes" style="min-height:60px" placeholder="Attrition, deposit dates, parking">${esc(h.notes ?? "")}</textarea></div>`}
       ${ev.canEdit === false ? "" : `<div class="actions" style="margin-top:10px"><button type="button" class="btn btn-gold" id="hotelsave">Save changes</button><span class="hint" id="hotelsaid" style="align-self:center;margin:0"></span></div>`}
+      ${moreHotelsHtml(ev)}
     </div></details>`;
+}
+/*
+ * The event's other hotels (Andrew 1 Dec 2026: the ITP week has a Montreal hotel and a night in Quebec City, two
+ * contracts). One line each; Open shows that hotel's contract, read by Claude, and its own dates. The first hotel above
+ * is still the one presenters are told about.
+ */
+let HOTEL_OPEN = null;
+function moreHotelsHtml(ev) {
+  const list = ev.moreHotels ?? [], hidden = !!ev.hotelCostsHidden, edit = ev.canEdit !== false;
+  if (!list.length && !edit) return "";
+  const day = (iso) => (iso ? fmtDate(iso).replace(/ \d{4}$/, "") : "");
+  const f = (hid, id, label, value, { type = "text", ph = "" } = {}) => `<div class="field" style="margin:0"><label for="${hid}-${id}">${label}</label><input id="${hid}-${id}" type="${type}" value="${esc(value ?? "")}"${ph ? ` placeholder="${esc(ph)}"` : ""}></div>`;
+  const row = (h) => `<div class="mhrow${HOTEL_OPEN === h.id ? " on" : ""}"><span class="mhn">${esc(h.name)}${h.for ? ` <span class="mhfor">· ${esc(h.for)}</span>` : ""}</span>
+      <span class="mhd">${h.cutoff ? `cut-off ${esc(day(h.cutoff))}` : "no cut-off"}</span><button type="button" class="mini ghost" data-mhopen="${esc(h.id)}">${HOTEL_OPEN === h.id ? "Close" : "Open"}</button></div>
+    ${HOTEL_OPEN === h.id ? `<div class="mhbody">
+      ${hidden ? "" : `<div class="ctbox" style="margin:0 0 12px"><div id="${h.id}-ct-body"><p class="hint" style="margin:0">Loading the contract…</p></div><input type="file" id="${h.id}-ct-file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></div>`}
+      <div class="hgrid">
+        ${f(h.id, "e-hotel", "Hotel", h.name)}
+        ${f(h.id, "e-hfor", "What it's for", h.for, { ph: "Wednesday night, Thursday breakfast and meeting room" })}
+        ${hidden ? `<input id="${h.id}-e-hrate" type="hidden" value="">` : f(h.id, "e-hrate", "Rate", h.rate)}
+        ${f(h.id, "e-hcontact", "Group sales email", h.contact, { type: "email" })}
+        ${f(h.id, "e-hcut", "Room block cut-off", h.cutoff, { type: "date" })}
+        ${f(h.id, "e-hfb", "Food and beverage numbers due", h.foodAndBev, { type: "date" })}
+      </div>
+      ${hidden ? `<input id="${h.id}-e-hnotes" type="hidden" value="">` : `<div class="field"><label for="${h.id}-e-hnotes">Anything else from the contract</label><textarea id="${h.id}-e-hnotes" style="min-height:60px">${esc(h.notes ?? "")}</textarea></div>`}
+      ${edit ? `<div class="actions" style="margin-top:10px"><button type="button" class="btn btn-gold" data-mhsave="${esc(h.id)}">Save changes</button><button type="button" class="btn btn-ghost" data-mhrm="${esc(h.id)}">Remove this hotel</button></div>` : ""}
+    </div>` : ""}`;
+  return `<div class="mh"><div class="mhtop"><b>Other hotels</b><span class="hint">${list.length ? "Each with its own contract and dates. Presenters are only told about the hotel above." : "For an event with a second hotel, like a night in another city."}</span></div>
+    ${list.map(row).join("")}
+    ${edit ? `<div class="mhadd"><input id="mh-new" placeholder="Hotel name" aria-label="Another hotel's name"><button type="button" class="mini" id="mh-add">Add a hotel</button></div>` : ""}</div>`;
+}
+function wireMoreHotels(ev) {
+  const list = ev.moreHotels ?? [];
+  const $ = (id) => document.getElementById(id);
+  const put = async (hotels, said) => { await api(`/events?id=${encodeURIComponent(ev.id)}&hotels=1`, { method: "PUT", body: JSON.stringify({ hotels }) }); toast(said); render(); };
+  const add = $("mh-add");
+  if (add) add.onclick = async () => {
+    const name = $("mh-new").value.trim();
+    if (!name) { $("mh-new").focus(); return; }
+    try {
+      // Opened straight away, so its contract can go in.
+      const out = await api(`/events?id=${encodeURIComponent(ev.id)}&hotels=1`, { method: "PUT", body: JSON.stringify({ hotels: [...list, { name }] }) });
+      HOTEL_OPEN = out.moreHotels.find((h) => !list.some((x) => x.id === h.id))?.id ?? null;
+      toast(`${name} added. Upload its contract below.`); render();
+    } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll("[data-mhopen]").forEach((b) => b.onclick = () => { HOTEL_OPEN = HOTEL_OPEN === b.dataset.mhopen ? null : b.dataset.mhopen; render(); });
+  const open = list.find((h) => h.id === HOTEL_OPEN);
+  if (!open) return;
+  const p$ = (id) => $(`${open.id}-${id}`);
+  wireContract(ev, { $: p$, showHotelHint: () => {}, hotelId: open.id });
+  const save = document.querySelector(`[data-mhsave="${open.id}"]`);
+  if (save) save.onclick = async () => {
+    const v = (id) => (p$(id)?.value ?? "").trim();
+    const mine = { id: open.id, name: v("e-hotel"), for: v("e-hfor"), rate: v("e-hrate"), contact: v("e-hcontact"), cutoff: v("e-hcut"), foodAndBev: v("e-hfb"), notes: v("e-hnotes"), link: open.link ?? "" };
+    const back = busyBtn(save, "Saving…");
+    try { await put(list.map((h) => (h.id === open.id ? mine : h)), `${mine.name || "Hotel"} saved.`); } catch (e) { back(); toast(e.message); }
+  };
+  const rm = document.querySelector(`[data-mhrm="${open.id}"]`);
+  if (rm) rm.onclick = async () => {
+    if (!confirm(`Take ${open.name} off this event? Its contract goes too.`)) return;
+    try { HOTEL_OPEN = null; await put(list.filter((h) => h.id !== open.id), `${open.name} taken off.`); } catch (e) { toast(e.message); }
+  };
 }
 function wireHotelCard(ev) {
   const fold = document.getElementById("hotelfold");
@@ -9960,6 +10032,7 @@ function wireHotelCard(ev) {
   ["e-hcut", "e-hlink"].forEach((id) => $(id)?.addEventListener("input", showHotelHint));
   showHotelHint();
   wireContract(ev, { $, showHotelHint });
+  wireMoreHotels(ev);
   const save = $("hotelsave");
   if (save) save.onclick = async () => {
     const v = (id) => ($(id)?.value ?? "").trim();
@@ -13313,10 +13386,11 @@ function wirePresenterExpenses(ev, $) {
   const box = $("px-box");
   if (!box || box.open) load(); else box.addEventListener("toggle", () => { if (box.open) load(); });
 }
-function wireContract(ev, { $, showHotelHint, draftId = null }) {
+function wireContract(ev, { $, showHotelHint, draftId = null, hotelId = null }) {
   const body = $("ct-body"), picker = $("ct-file");
   if (!body || !picker) return;
-  const q = ev ? `/contract?event=${encodeURIComponent(ev.id)}` : `/contract?draft=${draftId}`;
+  // One of the event's other hotels has its own contract (&hotel=<id>); its boxes are that hotel's, through `$`.
+  const q = (ev ? `/contract?event=${encodeURIComponent(ev.id)}` : `/contract?draft=${draftId}`) + (hotelId ? `&hotel=${encodeURIComponent(hotelId)}` : "");
   const newBox = $("ctnewbox");
   if (!ev && $("ct-new")) $("ct-new").onclick = () => picker.click();
   const span = (a, b) => (!b || a === b ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
@@ -13336,7 +13410,7 @@ function wireContract(ev, { $, showHotelHint, draftId = null }) {
     const rows = [];
     // The training days and the city. On a form that already has them and they
     // differ, they start unticked: moving day one moves every deadline.
-    if (f.meetingFirst) {
+    if (f.meetingFirst && !hotelId) {
       // On the Hotel card (Logistics) there are no day boxes: compare with the event as saved.
       const d1 = $("e-day1")?.value ?? ev?.dayOne ?? "", dl = $("e-last")?.value || ev?.lastDay || d1;
       const same = d1 === f.meetingFirst && (!f.meetingLast || dl === f.meetingLast);
@@ -13347,7 +13421,7 @@ function wireContract(ev, { $, showHotelHint, draftId = null }) {
           : `<b>Training starts:</b> ${esc(fmtDate(f.meetingFirst))}`, on: !d1 || same,
         quote: f.arrival && f.departure ? `Rooms are booked ${esc(span(f.arrival, f.departure))}, arrival to departure.` : "", warn });
     }
-    if (f.city) {
+    if (f.city && !hotelId) {
       const c = ($("e-city")?.value ?? ev?.city ?? "").trim();
       rows.push({ key: "city", what: `<b>City:</b> ${esc(f.city)}`, on: !c || c === f.city, warn: c && c !== f.city ? [`this event says ${c}`] : [] });
     }
@@ -13503,7 +13577,7 @@ function wireContract(ev, { $, showHotelHint, draftId = null }) {
       said.push(`${fresh.length} other date${fresh.length === 1 ? "" : "s"} in the notes`);
     }
     showHotelHint();
-    $("ct-said").innerHTML = said.length
+    body.querySelector("#ct-said").innerHTML = said.length
       ? ev ? `Put in the form: ${esc(said.join(", "))}. Check them below, then press <b>Save changes</b>.`
         : `Put in the form: ${esc(said.join(", "))}. Now add the <b>title</b> and <b>venue</b>, choose the board members, and press <b>Create event</b>.`
       : "Nothing new to put in — the form already has these.";

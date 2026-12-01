@@ -13,8 +13,12 @@ export default async (req) => {
   // A draft is a contract uploaded on the New event screen, before the event exists.
   const draft = params.get("draft");
   if (draft && !/^[a-z0-9]{16,40}$/i.test(draft)) return new Response("Bad draft.", { status: 400 });
-  const eventId = draft ? `draft-${draft}` : params.get("event");
-  const [event, doc] = await Promise.all([draft ? null : getEvent(eventId), getContract(eventId)]);
+  const base = draft ? `draft-${draft}` : params.get("event");
+  // One of the event's other hotels: its contract is kept under <event>~<hotel>.
+  const hid = params.get("hotel");
+  if (hid && !/^h[a-z0-9]{4,12}$/.test(hid)) return new Response("Bad hotel.", { status: 400 });
+  const eventId = hid ? `${base}~${hid}` : base;
+  const [event, doc] = await Promise.all([draft ? null : getEvent(base), getContract(eventId)]);
   if ((!draft && !event) || !doc) return new Response("Nothing to read.", { status: 404 });
   try {
     const found = await readContract(doc.bytes, event);
