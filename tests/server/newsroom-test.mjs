@@ -233,5 +233,15 @@ ok("Clear samples takes the sample stories and their images out, and leaves live
   const none = txt(I.card({ type: "goodnews", kicker: "GOOD NEWS", headline: "Surrey program steers teens away from gangs", figures: [], source: "City of Surrey" }, null));
   ok("with no figures, the headline alone", /Surrey program steers teens/.test(none));
 }
+console.log("— the night's posts recorded as Buffer drafts (Andrew 1 Dec 2026)");
+{
+  await N.putStory({ id: "20261201-buffertest1", kind: "post", night: "2026-12-01", mode: "live", headline: "A test post", keywords: {}, buffer: { status: "none" } });
+  let r = await call("?story=20261201-buffertest1&buffer=1", { method: "PUT", body: JSON.stringify({ posts: [{ service: "instagram", channel: "6a69a3be4b2d03035f5eee9e", postId: "aaaaaaaaaaaaaaaaaaaaaaaa" }, { service: "linkedin", channel: "6a2a945838b557934583aa10", postId: "bbbbbbbbbbbbbbbbbbbbbbbb" }], ideaId: "cccccccccccccccccccccccc" }) });
+  const j = await r.json();
+  ok("the drafts are kept on the story, and it shows Draft", r.status === 200 && j.story.buffer.status === "draft" && j.story.buffer.posts.length === 2 && j.story.buffer.ideaId === "cccccccccccccccccccccccc", JSON.stringify(j).slice(0, 200));
+  r = await call("?story=20261201-buffertest1&buffer=1", { method: "PUT", body: JSON.stringify({ posts: [] }) });
+  ok("with no drafts named, nothing changes", r.status === 400);
+  ok("a story that isn't there is refused", (await call("?story=nope&buffer=1", { method: "PUT", body: JSON.stringify({ posts: [{ service: "x", postId: "1" }] }) })).status === 404);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
