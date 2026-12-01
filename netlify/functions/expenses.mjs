@@ -12,7 +12,7 @@ import {
 } from "./lib/store.mjs";
 import { syncClaimToSow } from "./lib/sowexpense.mjs";
 import {
-  CATEGORIES, KINDS, MAX_BYTES, TYPES, SHOT_TYPES, ROLE_TITLE, OFFICER_ROLES, APPROVER_ROLES, PAYER, mileageRate, roleOf, approversFor, mayClaim,
+  CATEGORIES, KINDS, MAX_BYTES, TYPES, SHOT_TYPES, ROLE_TITLE, OFFICER_ROLES, APPROVER_ROLES, PAYER, mileageRate, roleOf, approversFor, mayClaim, mayUseCard,
   rosterName, whoKey, issueExpenseSession, expenseWho, cleanLine, viewLine, claimSums, monthLabel, eventChoices, sniff,
   executives, inForce, cleanAway, holders, payerOf, awayPreview, submitProblems, claimChecks, statusWords, officers, sowLinesFor,
   cleanPerDiem, isStipend, money, dollars, shortDate, cleanTransfers,
@@ -256,6 +256,7 @@ export default async (req) => {
     } else {
       const body = await req.json().catch(() => ({}));
       Object.assign(line, cleanLine(kind, body, { events: await choices(), rate: mileageRate() }));
+      if (!mayUseCard(claim)) line.card = false;
       if (kind === "mileage") line.paidTo = me.name;
       await putClaimLine(claim.id, line);
       await touch(claim);
@@ -520,6 +521,7 @@ export default async (req) => {
     const body = await req.json().catch(() => null);
     if (!body) return fail("Nothing to save.");
     const clean = cleanLine(line.kind, body, { events: await choices(), rate: line.rate, had: line });
+    if (!mayUseCard(claim)) clean.card = false;
     if (line.kind === "mileage") clean.paidTo = me.name;
     Object.assign(line, clean, { editedAt: now() });
     await putClaimLine(claim.id, line);

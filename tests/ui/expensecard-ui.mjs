@@ -46,6 +46,21 @@ const row = p.locator("button", { hasText: "Joe Beef" }).first();
 ok("the dinner's row is tagged ONGIA card", /ONGIA card/i.test(await row.innerText()), await row.innerText());
 await p.screenshot({ path: D + "expcard-claim-phone.png" });
 ok("no errors", !errs.length, errs.join(" | "));
+// A board member: no ONGIA card choice, only Expense and Refund.
+{
+  const mctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const m = await mctx.newPage();
+  const mk = issueExpenseSession({ email: "j.johal@ongia.ca", name: "Jessy Johal" });
+  await m.addInitScript(([t, me]) => { localStorage.setItem("ongia-exp-session", t); localStorage.setItem("ongia-exp-me", JSON.stringify(me)); }, [mk, { email: "j.johal@ongia.ca", name: "Jessy Johal" }]);
+  m.on("dialog", (d) => d.accept());
+  await m.goto(`${S}/expenses`, { waitUntil: "networkidle" }); await m.waitForSelector("#running");
+  await mock({ isReceipt: true, vendor: "Staples", date: day(-1), total: 12, tax: 1.38, currency: "CAD", category: 5, what: "Paper", confidence: "high", notes: null });
+  await m.locator("#cam").setInputFiles(D + "receipt1.jpg");
+  await m.waitForFunction(() => document.getElementById("f-paidTo")?.value === "Staples", null, { timeout: 15000 });
+  ok("a board member sees Expense and Refund only", (await m.locator("#f-rfrow button").allInnerTexts()).join("|") === "Expense|Refund");
+  const mh = await (await fetch(`${S}/api/expenses`, { headers: { "x-expense-key": mk } })).json();
+  for (const c of [mh.current, ...(mh.open ?? [])].filter((c) => c?.id && c.status === "draft")) await fetch(`${S}/api/expenses?claim=${c.id}`, { method: "DELETE", headers: { "x-expense-key": mk } });
+}
 await b.close();
 // Leave nothing behind for the screen tests after this one.
 const home = await (await fetch(`${S}/api/expenses`, { headers: { "x-expense-key": key } })).json();

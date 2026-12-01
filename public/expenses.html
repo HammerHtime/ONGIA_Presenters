@@ -1024,7 +1024,7 @@ function editorScreen() {
     ${k === "noreceipt" ? `<p class="note" id="nrintro" style="margin:0 0 12px">${NR_INTRO[stipendLine(l) ? 1 : 0]}</p>` : ""}
     <div id="sayslot"></div>
     ${k !== "mileage" && !forPresenter() ? `<div class="field"><div class="chips" id="f-rfrow" role="radiogroup" aria-label="Expense, ONGIA card or refund">
-      ${[["0", "Expense"], ["card", "ONGIA card"], ["1", "Refund"]].map(([v, n]) => { const now = l.refund ? "1" : l.card ? "card" : "0"; return `<button type="button" role="radio" data-rf="${v}" aria-checked="${now === v}" class="${now === v ? "on" : ""}">${n}</button>`; }).join("")}</div>
+      ${[["0", "Expense"], ...(["president", "vp"].includes(HOME?.me?.role) || l.card ? [["card", "ONGIA card"]] : []), ["1", "Refund"]].map(([v, n]) => { const now = l.refund ? "1" : l.card ? "card" : "0"; return `<button type="button" role="radio" data-rf="${v}" aria-checked="${now === v}" class="${now === v ? "on" : ""}">${n}</button>`; }).join("")}</div>
       <input type="hidden" id="f-refund" value="${l.refund ? "1" : "0"}"><input type="hidden" id="f-card" value="${l.card && !l.refund ? "1" : "0"}"></div>
       <div class="note" id="cardnote"${l.card && !l.refund ? "" : " hidden"} style="margin:-6px 0 12px">Charged to ONGIA's card. It goes on the claim and the event, but isn't paid back to you.</div>
       <div class="rfbox" id="rfbox"${l.refund ? "" : " hidden"}><div class="field" style="margin:0 0 6px"><label for="f-refundof">Refund of</label><select id="f-refundof"><option value="">Loading your paid claims…</option></select></div>
