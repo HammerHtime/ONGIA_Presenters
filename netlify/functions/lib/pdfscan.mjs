@@ -27,7 +27,11 @@ async function scanned(bytes, { max = 20 } = {}) {
       if (img?.data && (!best || img.width * img.height > best.width * best.height)) best = img;
     }
     if (best) { const png = toPng(best); if (png) out.push(png); else why.push(`page ${n}: kind ${best.kind} not made a PNG`); }
-    else why.push(`page ${n}: ${ops.fnArray.filter((f) => f === pdfjs.OPS.paintImageXObject).length} images, ${skipped.join(", ") || "none drawn"}`);
+    else {
+      const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([k, v]) => [v, k]));
+      const used = [...new Set(ops.fnArray)].map((f) => names[f] ?? f).join(",");
+      why.push(`page ${n}: ${ops.fnArray.length} ops [${used}], ${skipped.join(", ") || "none drawn"}, pdf.js ${pdfjs.version}, node ${process.version}`);
+    }
   }
   return { pages: out.length ? out : null, why: why.slice(0, 3).join("; ") };
 }
