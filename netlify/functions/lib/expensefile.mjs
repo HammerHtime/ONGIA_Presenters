@@ -7,7 +7,7 @@ import { safeFileName } from "./ids.mjs";
 import { todayIso } from "./deadlines.mjs";
 import { claimWorkbook } from "./expensexlsx.mjs";
 import { claimPdf } from "./expensepdf.mjs";
-import { officers, approversFor, roleOf, OFFICER_ROLES, ROLE_TITLE, isStipend, noHst } from "./expenses.mjs";
+import { officers, approversFor, roleOf, OFFICER_ROLES, ROLE_TITLE, isStipend, noHst, withCardRow } from "./expenses.mjs";
 import { lastFirst } from "./filenames.mjs";
 
 /**
@@ -128,14 +128,14 @@ export async function claimDocuments({ claim, lines, names, checks, getFile }) {
   const xlsx = claimWorkbook(await readTemplate(), {
     submittedBy: claim.payee?.name ? `${claim.payee.name}${claim.payee.kind === "other" ? "" : " (presenter)"}, sent by ${claim.owner?.name ?? ""}` : claim.owner?.name ?? "", submitted: claim.submittedAt ? todayIso(new Date(claim.submittedAt)) : todayIso(),
     signers, txn: claim.paid?.ref ?? "", paidDate: claim.paid?.date ?? "",
-    lines: ordered.map((l) => ({ paidTo: l.paidTo, date: l.date, amount: l.amount, category: l.category, purpose: purposeOf(l), noHst: noHst(l) })),
+    lines: withCardRow(ordered).map((l) => ({ paidTo: l.paidTo, date: l.date, amount: l.amount, category: l.category, purpose: l.adjust ? l.purpose : purposeOf(l), noHst: noHst(l) })),
   });
   const receipts = [];
   for (const [i, l] of ordered.entries()) {
     if (l.kind === "receipt" && l.file) { const f = await getFile("file", l.id); if (f) receipts.push({ index: i + 1, line: l, bytes: f.bytes, type: f.type, kind: "receipt", name: receiptName(i + 1, l, "file", f.type) }); }
     if (l.kind === "noreceipt" && l.shot) { const f = await getFile("shot", l.id); if (f) receipts.push({ index: i + 1, line: l, bytes: f.bytes, type: f.type, kind: "shot", name: receiptName(i + 1, l, "shot", f.type) }); }
   }
-  const pdf = await claimPdf({ claim, signers: OFFICER_ROLES.map((r) => signers[r]), lines: ordered, checks, receipts });
+  const pdf = await claimPdf({ claim, signers: OFFICER_ROLES.map((r) => signers[r]), lines: withCardRow(ordered), checks, receipts });
   return { xlsx, pdf, receipts };
 }
 /** What goes in the template's Purpose column: what it was for, the event, and for mileage the trip. */

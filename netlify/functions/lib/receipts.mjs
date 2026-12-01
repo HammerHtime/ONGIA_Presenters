@@ -1,3 +1,4 @@
+import { applyBills } from "./hotelbill.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropicKey } from "./contract.mjs";
 import { money } from "./sow.mjs";
@@ -164,14 +165,18 @@ export const isDuplicate = (items, c) => (items ?? []).some((r) => r.vendor.toLo
  * their own record). Each line gets `receiptsTotal`; whatever is under Other (or against a line since removed) is
  * `receiptsOther`.
  */
-export function withReceipts(sow, items) {
+export function withReceipts(sow, raw, bills = []) {
+  // A hotel's final bill, broken down, stands in for the payments it covers (lib/hotelbill.mjs).
+  const items = applyBills(raw, bills);
   const ids = new Set((sow.lines ?? []).map((l) => l.id));
+  const fromBills = {};
+  for (const r of items) if (r.hotelBill && ids.has(r.lineId)) fromBills[r.lineId] = money((fromBills[r.lineId] ?? 0) + r.amount);
   const sums = receiptSums((items ?? []).map((r) => (r.lineId === OTHER || ids.has(r.lineId) ? r : { ...r, lineId: OTHER })));
   const count = {};
   for (const r of items ?? []) count[ids.has(r.lineId) ? r.lineId : OTHER] = (count[ids.has(r.lineId) ? r.lineId : OTHER] ?? 0) + 1;
   return {
     ...sow,
-    lines: (sow.lines ?? []).map((l) => ({ ...l, receiptsTotal: sums.byLine[l.id] ?? 0, receiptCount: count[l.id] ?? 0 })),
+    lines: (sow.lines ?? []).map((l) => ({ ...l, receiptsTotal: sums.byLine[l.id] ?? 0, receiptCount: count[l.id] ?? 0, ...(fromBills[l.id] ? { fromHotelBills: fromBills[l.id] } : {}) })),
     receiptsOther: sums.other, otherNotes: sums.otherNotes, otherCount: count[OTHER] ?? 0,
   };
 }

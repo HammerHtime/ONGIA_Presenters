@@ -41,7 +41,25 @@ export const isStipend = (l) => Number(l?.category) === STIPEND;
  * inside the total, amount × 13 ÷ 113.
  */
 export const HST_RATE = 13;
-export const noHst = (l) => l?.kind === "mileage" || isStipend(l);
+export const noHst = (l) => l?.kind === "mileage" || isStipend(l) || l?.adjust === true;
+/**
+ * Paid on the ONGIA credit card (Andrew 1 Dec 2026: "I put that line item on the ONGIA credit card. When I submit the
+ * expense, that amount is really not being paid out to me … Still a line item I need to add because it needs to go
+ * against the SOW"). It stays on the claim, goes through approval and onto the event's statement of work like any other
+ * line, but it is not in what ONGIA pays the person: the claim's total is what is paid back.
+ */
+export const paidOnCard = (l) => l?.card === true && !l?.refund && l?.kind !== "mileage";
+export const CARD_WORDS = "ONGIA card";
+/**
+ * The lines for the claim form (the Excel and the PDF): an ONGIA card line marked as such, and one row after them taking
+ * the card's total off, so the form's own total is what is paid to the person.
+ */
+export function withCardRow(lines) {
+  const card = Math.round((lines ?? []).filter(paidOnCard).reduce((n, l) => n + (Number(l.amount) || 0), 0) * 100) / 100;
+  if (!card) return lines ?? [];
+  return [...lines.map((l) => (paidOnCard(l) ? { ...l, paidTo: `${l.paidTo || "Expense"} (${CARD_WORDS})` } : l)),
+    { id: "card-adjust", adjust: true, kind: "adjust", paidTo: `Less: paid on the ${CARD_WORDS}`, amount: -card, date: "", category: null, purpose: "Not paid back: these were charged to ONGIA's own card" }];
+}
 export const hstOf = (l) => (noHst(l) || !Number.isFinite(Number(l?.amount)) ? 0 : Math.round(Number(l.amount) * HST_RATE / (100 + HST_RATE) * 100) / 100);
 
 /** Dollars per kilometre. EXPENSE_MILEAGE_RATE replaces it if the board changes the rate. */
@@ -293,6 +311,8 @@ export function cleanLine(kind, body, { events = [], rate = mileageRate(), had =
     const ro = body?.refundOf !== undefined ? body.refundOf : had?.refundOf;
     out.refundOf = out.refund && ro && typeof ro === "object" && str(ro.label, 200) ? { claimId: str(ro.claimId, 80), lineId: str(ro.lineId, 80), label: str(ro.label, 200) } : null;
   }
+  // On the ONGIA card: a receipt or a no-receipt line, never mileage or a refund.
+  out.card = kind !== "mileage" && !out.refund && (body?.card !== undefined ? body.card === true : had?.card === true);
   if (kind === "noreceipt") out.statement = String(body?.statement ?? "").replace(/[ \t]+/g, " ").trim().slice(0, 1500);
   if (sowLines?.length && !out.sowLineId && body?.sowLineId === undefined) {
     const s = suggestLine({ ...had, ...out, kind }, sowLines);
@@ -367,10 +387,14 @@ export function lineProblems(v) {
 
 /** The claim's total and counts, from its lines as shown. */
 export function claimSums(lines) {
-  const total = money((lines ?? []).reduce((n, l) => n + (Number(l.amount) || 0), 0));
+  // `total` is what ONGIA pays the person; `all` is every line, ONGIA card ones included, and `card` those.
+  const all = money((lines ?? []).reduce((n, l) => n + (Number(l.amount) || 0), 0));
+  const cardLines = (lines ?? []).filter(paidOnCard);
+  const card = money(cardLines.reduce((n, l) => n + (Number(l.amount) || 0), 0));
+  const total = money(all - card);
   const count = (k) => (lines ?? []).filter((l) => l.kind === k).length;
   const refunds = (lines ?? []).filter((l) => l.refund);
-  return { total, lines: (lines ?? []).length, receipts: count("receipt"), mileage: count("mileage"), noreceipt: count("noreceipt"),
+  return { total, all, card, cards: cardLines.length, lines: (lines ?? []).length, receipts: count("receipt"), mileage: count("mileage"), noreceipt: count("noreceipt"),
     refunds: refunds.length, refunded: money(refunds.reduce((n, l) => n + Math.abs(Number(l.amount) || 0), 0)) };
 }
 

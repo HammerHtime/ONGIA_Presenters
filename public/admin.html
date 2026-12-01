@@ -1091,6 +1091,21 @@
   .rcsec .rck{margin:8px}
   @media (max-width:560px){.rcrow{grid-template-columns:minmax(0,1fr) auto 36px;grid-template-areas:"v a more" "d sp more";row-gap:2px}.rqv{grid-area:v}.rqa{grid-area:a}.rcmore{grid-area:more}.rqd{grid-area:d;font-size:12.5px}.rcsp{grid-area:sp;text-align:right}}
   .rcsum{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 12px;font-size:14px;color:var(--ink-mid)} .rcsum b{color:var(--ink);font-size:17px}
+  .hb{margin-top:16px;border-top:1px solid var(--hair);padding-top:12px} .hbtop{display:flex;align-items:center;gap:10px;min-width:0} .hbtop h3{margin:0;font-size:15px;white-space:nowrap}
+  .hbsum{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px} .hbhelp{margin:8px 0 0;font-size:13px}
+  .hbrow{display:flex;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid var(--hair);font-size:14px} .hbrow.on{font-weight:600}
+  .hbname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .hbamt{white-space:nowrap}
+  .hbst{font-size:12.5px;font-weight:600;white-space:nowrap} .hbst.hbok{color:#1f6b3a} .hbst.hbno{color:#a02a1a} .hbst.hbwait{color:#8a5a00}
+  .hbed{padding:10px 0 4px} .hbread{background:#faf7ee;border-radius:8px;padding:8px 10px;font-size:13.5px;margin-bottom:10px}
+  .hbfields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px} .hbfields label{font-size:12px;color:var(--ink-mid)} .hbfields input{margin:2px 0 0;width:100%}
+  .hbcap{font-family:var(--fu);font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);margin:14px 0 4px;display:flex;align-items:center;gap:8px}
+  .hbcap .linkish{text-transform:none;letter-spacing:0;font-size:12.5px}
+  .hbline{display:flex;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid var(--hair);font-size:14px} .hbline span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hbline input{width:130px;margin:0;text-align:right;padding:5px 8px;min-height:0}
+  .hbcheck{font-size:13.5px;margin-top:6px} .hbcheck.hbok{color:#1f6b3a} .hbcheck.hbno{color:#a02a1a}
+  .hbpay{display:flex;align-items:center;gap:8px;min-height:38px;border-bottom:1px solid var(--hair);font-size:13.5px;cursor:pointer} .hbpay input{margin:0;width:auto;min-height:0}
+  .hbpv{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .hbpd{color:var(--ink-mid);white-space:nowrap} .hbpa{white-space:nowrap;font-weight:600;min-width:84px;text-align:right}
+  @media (max-width:560px){ .hbfields{grid-template-columns:1fr 1fr} .hbfields label:first-child{grid-column:1/-1} .hbpby{display:none} .hbline input{width:110px} }
   .swt .rcl{font-size:12px;color:var(--ink-mid);margin-top:2px} .swt .rcl.over{color:#a02a1a;font-weight:600} .swt .rcl.under{color:#1f6b3a} .swt td.rcv,.swt th.rcv{width:150px;text-align:right;padding-top:10px} .rctot{margin-top:10px;font-size:14px} .swt tr.oth td{background:#faf7ee}
   @media (min-width:700px){.rcf{grid-template-columns:1fr 1fr}.rcd .pv img,.rcd .pv .pdf{width:120px;height:120px}}
   .swt{width:100%;border-collapse:collapse;margin-top:12px}
@@ -4929,7 +4944,7 @@ function eventScreen(data) {
   const shOn = document.getElementById("sheet-on"), shOff = document.getElementById("sheet-off");
   if (shOn) shOn.onclick = async () => { try { await api(`/sheetcheck?event=${encodeURIComponent(ev.id)}&enable=1`, { method: "PUT" }); toast("Logistics sheet check is on for this event."); render(); } catch (e) { toast(e.message); } };
   if (shOff) shOff.onclick = async () => { try { await api(`/sheetcheck?event=${encodeURIComponent(ev.id)}&enable=0`, { method: "PUT" }); toast("Logistics sheet check is off for this event."); render(); } catch (e) { toast(e.message); } };
-  if (sow) wireSow(ev, sow);
+  if (sow) { wireSow(ev, sow); wireHotel(ev, sow); }
   wireRbhOffer(ev);
   if (data.canEdit === false) makeViewOnly(VIEW_WHY);
   if (receipts) wireReceipts(ev, receipts);
@@ -8961,8 +8976,140 @@ function sowCard(ev, S) {
         ${S.copyFrom.map((c) => `<label class="attest" style="margin-top:4px"><input type="radio" name="sw-from" value="${esc(c.id)}"${c.id === pre ? " checked" : ""}> A copy of the latest ${{ cfaoc: "CFAOC event", itp: "ITP training", other: "other RBH event" }[c.family] ?? "RBH event"}: <b>${esc(c.title)}</b>, ${esc(c.year)} (${usd(c.total)} before fee and tax)</label>`).join("")}</div>
       <p class="hint">${S.province ? `Tax will be ${esc(PROVINCE_NAMES[S.province])}'s.` : `<b>No province is set on this event.</b> Choose one under Edit event so the right tax goes on.`}</p>
       <div class="actions"><button class="btn btn-gold" id="sw-start">Start the statement of work</button></div></div>`
-    : `<div class="card-body sow" id="sw-body"></div>`;
+    : `<div id="sw-hotel"></div><div class="card-body sow" id="sw-body"></div>`;
   return secFold("sow", "Statement of work and invoice", line, badge, inner, { id: "sowcard" });
+}
+
+/**
+ * Hotel bills (Andrew 1 Dec 2026): the hotel's final bill broken down onto the lines, before tax, once, the way it was
+ * typed into the Excel sheet. The deposits and the balance it covers come off the Hotel line and the breakdown goes on.
+ * One line per bill; one bill open at a time. Claude reads an uploaded bill and fills the boxes; nothing counts until Save.
+ */
+function wireHotel(ev, S) {
+  const box = document.getElementById("sw-hotel");
+  if (!box || !S.hotel) return;
+  const q = `/sow?event=${encodeURIComponent(ev.id)}`;
+  const lines = S.sow.lines.map((l) => ({ id: l.id, name: l.name, type: l.type }));
+  const pays = S.hotel.payments ?? [];
+  let bills = JSON.parse(JSON.stringify(S.hotel.bills ?? []));
+  let open = null, showAll = false, reading = null, note = "";
+  const words = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !["hotel", "hotels", "the", "inn", "resort", "and", "marriott", "suites"].includes(w));
+  const num = (v) => { const n = Number(String(v ?? "").replace(/[$,\s]/g, "")); return String(v ?? "").trim() === "" || !Number.isFinite(n) ? null : Math.round(n * 100) / 100; };
+  const shortDay = (d) => { const [y, m, dd] = String(d ?? "").split("-").map(Number); return y ? `${dd} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m - 1]}` : ""; };
+  const takenElsewhere = (b) => new Set(bills.filter((x) => x !== b).flatMap((x) => x.payments ?? []));
+  const paidOn = (b) => r2((b.payments ?? []).reduce((n, p) => n + (pays.find((x) => x.id === p)?.paid ?? 0), 0));
+  const status = (b) => {
+    const gap = r2((b.total || 0) - paidOn(b));
+    if (!b.split?.length) return `<span class="hbst hbwait">Not broken down</span>`;
+    return Math.abs(gap) <= 0.02 ? `<span class="hbst hbok">All paid</span>` : gap > 0 ? `<span class="hbst hbno">${usd(gap)} not claimed</span>` : `<span class="hbst hbno">${usd(-gap)} over</span>`;
+  };
+
+  const draw = () => {
+    const b = open;
+    const summary = bills.length ? `${bills.length} bill${bills.length === 1 ? "" : "s"} · ${usd(bills.reduce((n, x) => n + (x.total || 0), 0))}` : "None yet";
+    box.innerHTML = `<div class="hb">
+      <div class="hbtop"><h3>Hotel bills</h3><span class="hint hbsum">${summary}</span>
+        <button class="mini gold" id="hb-add"${bills.length >= 6 ? " disabled" : ""}>Add a bill</button><input type="file" id="hb-file" accept="application/pdf,image/jpeg,image/png" hidden></div>
+      ${!bills.length && !b ? `<p class="hint hbhelp">After the event, add the hotel's final bill. Claude reads it and splits it onto the lines, before tax. Your deposits and final payment then count as that breakdown, not all as Hotel. What you're paid back doesn't change.</p>` : ""}
+      ${bills.map((x, i) => `<div class="hbrow${x === b ? " on" : ""}"><span class="hbname">${esc(x.hotel)}</span><span class="hbamt">${usd(x.total)}</span>${status(x)}<button class="mini ghost" data-hbopen="${i}">${x === b ? "Close" : "Open"}</button></div>`).join("")}
+      ${b ? editor(b) : ""}</div>`;
+    wire();
+  };
+
+  const editor = (b) => {
+    const costLines = lines.filter((l) => l.type === "cost" || (b.split ?? []).some((s) => s.lineId === l.id && s.amount));
+    const amt = (id) => (b.split ?? []).find((s) => s.lineId === id)?.amount ?? null;
+    const before = r2((b.split ?? []).reduce((n, s) => n + (s.amount || 0), 0));
+    const sum = r2(before + (b.tax || 0)), off = b.total ? r2(b.total - sum) : null;
+    const mine = new Set(words(b.hotel));
+    const taken = takenElsewhere(b);
+    const offered = pays.filter((p) => !taken.has(p.id) && (showAll || (b.payments ?? []).includes(p.id) || words(p.vendor).some((w) => mine.has(w))));
+    const paid = paidOn(b), gap = b.total ? r2(b.total - paid) : null;
+    return `<div class="hbed">
+      ${reading ? `<div class="hbread">${reading === "failed" ? esc(note) : `Claude is reading the bill… this takes about a minute.`}</div>` : note ? `<div class="hbread">${esc(note)}</div>` : ""}
+      <div class="hbfields"><label>Hotel<input id="hb-name" value="${esc(b.hotel ?? "")}" placeholder="Delta Victoria"></label>
+        <label>Bill total, tax in<input id="hb-total" class="money" inputmode="decimal" autocomplete="off" value="${b.total ? usd(b.total) : ""}" placeholder="$0.00"></label>
+        <label>Tax on it<input id="hb-tax" class="money" inputmode="decimal" autocomplete="off" value="${b.tax ? usd(b.tax) : ""}" placeholder="$0.00"></label></div>
+      <div class="hbcap">Before tax, by line</div>
+      ${costLines.map((l) => `<div class="hbline"><span>${esc(l.name)}</span><input class="money" data-hbl="${esc(l.id)}" inputmode="decimal" autocomplete="off" value="${amt(l.id) ? usd(amt(l.id)) : ""}" placeholder="–" aria-label="${esc(l.name)}, before tax"></div>`).join("")}
+      <div class="hbcheck ${off === null ? "" : Math.abs(off) <= 0.02 ? "hbok" : "hbno"}">Lines ${usd(before)} + tax ${usd(b.tax || 0)} = ${usd(sum)}${off === null ? "" : Math.abs(off) <= 0.02 ? " ✓" : ` · ${usd(Math.abs(off))} ${off > 0 ? "short of" : "over"} the bill`}</div>
+      <div class="hbcap">Payments on this bill <button class="linkish" id="hb-all">${showAll ? "Only this hotel's" : `All ${pays.length} receipts`}</button></div>
+      ${offered.length ? offered.map((p) => `<label class="hbpay"><input type="checkbox" data-hbp="${esc(p.id)}"${(b.payments ?? []).includes(p.id) ? " checked" : ""}><span class="hbpv">${esc(p.vendor)}${p.by ? `<span class="hbpby"> · ${esc(p.by)}</span>` : ""}</span><span class="hbpd">${esc(shortDay(p.date))}</span><span class="hbpa">${usd(p.paid)}</span></label>`).join("") : `<p class="hint">No receipts from this hotel on the event yet.</p>`}
+      <div class="hbcheck ${gap === null ? "" : Math.abs(gap) <= 0.02 ? "hbok" : "hbno"}">Paid ${usd(paid)}${b.total ? ` of ${usd(b.total)}` : ""}${gap === null ? "" : Math.abs(gap) <= 0.02 ? " ✓" : gap > 0 ? ` · <b>${usd(gap)} not on any claim yet</b>` : ` · ${usd(-gap)} more than the bill`}</div>
+      <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-gold" id="hb-save"${reading === "reading" ? " disabled" : ""}>Save</button>
+        ${b.file || b.id ? `<button class="btn btn-ghost" id="hb-view">See the bill</button>` : ""}
+        <button class="btn btn-ghost" id="hb-rm">${bills.includes(b) && S.hotel.bills.some((x) => x.id === b.id) ? "Remove" : "Cancel"}</button></div></div>`;
+  };
+
+  const take = () => {
+    const b = open; if (!b) return;
+    const v = (id) => document.getElementById(id)?.value;
+    b.hotel = String(v("hb-name") ?? "").trim(); b.total = num(v("hb-total")); b.tax = num(v("hb-tax")) ?? 0;
+    b.split = [...box.querySelectorAll("[data-hbl]")].map((i) => ({ lineId: i.dataset.hbl, amount: num(i.value) })).filter((s) => s.amount);
+    const shown = new Set([...box.querySelectorAll("[data-hbp]")].map((c) => c.dataset.hbp));
+    b.payments = [...(b.payments ?? []).filter((p) => !shown.has(p)), ...[...box.querySelectorAll("[data-hbp]:checked")].map((c) => c.dataset.hbp)];
+  };
+
+  const poll = async (b, started = Date.now()) => {
+    if (open !== b) return;
+    let r;
+    try { r = await api(`${q}&hotelread=${b.id}`); } catch { r = { state: "reading" }; }
+    if (r.state === "reading" && Date.now() - started < 4 * 60 * 1000) { setTimeout(() => poll(b, started), 3000); return; }
+    take();
+    if (r.state === "done" && r.found?.isHotelBill !== false) {
+      const f = r.found;
+      b.hotel = b.hotel || f.hotel || ""; b.total = f.total ?? b.total; b.tax = f.tax ?? b.tax;
+      if (f.split?.length) b.split = f.split.map((s) => ({ lineId: s.lineId, amount: s.amount }));
+      if (f.payments?.length && !(b.payments ?? []).length) b.payments = f.payments.filter((p) => !takenElsewhere(b).has(p));
+      reading = null;
+      note = [f.notes, f.deposits ? `The bill shows ${usd(f.deposits)} in deposits taken off.` : "", "Check the amounts against the bill, then Save."].filter(Boolean).join(" ");
+    } else {
+      reading = "failed";
+      note = r.state === "done" ? "That doesn't look like a hotel bill. Type the breakdown in, or add the right file." : r.why || "Claude couldn't read it in time. Type the breakdown in.";
+    }
+    draw();
+  };
+
+  const wire = () => {
+    const file = document.getElementById("hb-file");
+    document.getElementById("hb-add").onclick = () => file.click();
+    file.onchange = async () => {
+      const f = file.files[0]; if (!f) return;
+      try {
+        const res = await apiFetch(`/api${q}&hotelfile=new`, { method: "POST", headers: { "x-admin-key": KEY, "x-file-name": encodeURIComponent(f.name) }, body: f });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error ?? `Upload failed (${res.status})`);
+        open = { id: out.id, hotel: "", total: null, tax: 0, split: [], payments: [] };
+        reading = "reading"; note = ""; draw(); poll(open);
+      } catch (e) { toast(e.message); }
+    };
+    box.querySelectorAll("[data-hbopen]").forEach((x) => x.onclick = () => { take(); const b = bills[+x.dataset.hbopen]; open = open === b ? null : b; reading = null; note = ""; showAll = false; draw(); });
+    if (!open) return;
+    const all = document.getElementById("hb-all");
+    if (all) all.onclick = () => { take(); showAll = !showAll; draw(); };
+    // The two checks follow what is typed and ticked.
+    box.querySelectorAll(".hbed input").forEach((i) => i.addEventListener("change", () => { take(); draw(); }));
+    const view = document.getElementById("hb-view");
+    if (view) view.onclick = async () => {
+      try { const res = await apiFetch(`/api${q}&hotelfile=${open.id}`, { headers: { "x-admin-key": KEY } }); if (!res.ok) throw new Error("No file kept for this bill."); await saveRes(res, "Hotel bill.pdf"); } catch (e) { toast(e.message); }
+    };
+    document.getElementById("hb-rm").onclick = async () => {
+      const saved = S.hotel.bills.some((x) => x.id === open.id);
+      if (!saved) { open = null; reading = null; note = ""; draw(); return; }
+      if (!confirm(`Remove the ${open.hotel} bill? Its payments go back to the lines they were claimed against.`)) return;
+      try { await api(`${q}&hotel=1`, { method: "PUT", body: JSON.stringify({ bills: bills.filter((x) => x !== open) }) }); toast("Hotel bill removed."); render(); } catch (e) { toast(e.message); }
+    };
+    document.getElementById("hb-save").onclick = async () => {
+      take();
+      const list = bills.includes(open) ? bills : [...bills, open];
+      try {
+        await api(`${q}&hotel=1`, { method: "PUT", body: JSON.stringify({ bills: list }) });
+        toast(open.split.length ? `${open.hotel} bill saved: ${open.split.length} line${open.split.length === 1 ? "" : "s"} updated.` : `${open.hotel} bill saved. Break it down when you can.`);
+        render();
+      } catch (e) { toast(e.message); }
+    };
+  };
+  draw();
 }
 
 let SOW_DIRTY = () => false;
@@ -8990,10 +9137,14 @@ function wireSow(ev, S, { onSums = null } = {}) {
         // A fixed fee's receipts are ONGIA's own cost against it (Andrew 4 Nov 2026): what's left of the fee, or how far
         // over, to plan the next statement of work. The invoice still bills the fee.
         : l.type === "fixed" ? `${l.estimate > 0 ? (l.estimate - l.receiptsTotal >= 0 ? `<div class="rcl under">${usd(l.estimate - l.receiptsTotal)} of the fee left</div>` : `<div class="rcl over">${usd(l.receiptsTotal - l.estimate)} over the fee</div>`) : ""}<div class="rcl">fixed fee: RBH is billed the fee, not these</div>` : "";
-      return `<td class="rcv" data-l="Receipts so far"><b>${usd(l.receiptsTotal)}</b><div class="rcl">${l.receiptCount} receipt${l.receiptCount === 1 ? "" : "s"}</div>${left}</td>`;
+      const fromBill = l.fromHotelBills ? `<div class="rcl">${usd(l.fromHotelBills)} from the hotel bill</div>` : "";
+      const n = l.receiptCount - (l.fromHotelBills ? 1 : 0);
+      return `<td class="rcv" data-l="Receipts so far"><b>${usd(l.receiptsTotal)}</b>${fromBill}${n > 0 ? `<div class="rcl">${n} receipt${n === 1 ? "" : "s"}</div>` : ""}${left}</td>`;
     };
     const rcAll = r2(sow.lines.reduce((n, l) => n + (l.receiptsTotal || 0), 0) + (sow.receiptsOther || 0));
     const rcBudget = r2(sow.lines.filter((l) => l.type === "cost").reduce((n, l) => n + (l.estimate || 0), 0));
+    // The hotel bills sit right under the lines they change: one element of their own, lifted out and put back each redraw.
+    const hotel = document.getElementById("sw-hotel"); hotel?.remove();
     body.innerHTML = `
       ${S.refill && sow.status === "draft" ? `<div class="swrefill"><span>Started nearly empty? Fill it in from <b>${esc(S.refill.title)}</b>, the latest ${S.refill.family === "itp" ? "ITP" : "CFAOC event"}: its lines and amounts replace these. The invoice number and the internal rows stay.</span>
         <button class="mini gold" id="sw-refill">Fill in from ${esc(S.refill.title)}</button></div>` : ""}
@@ -9030,6 +9181,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
       ${anyRc ? `<div class="rctot">Receipts so far, before tax: <b>${usd(rcAll)}</b>${rcBudget ? ` · the at-cost lines are estimated at <b>${usd(rcBudget)}</b>` : ""}</div>` : ""}
       <div style="margin-top:10px"><button class="mini" id="sw-add">${locked ? "Add a line (not in the agreed SOW)" : "Add a line"}</button>
         <span class="hint" style="margin-left:10px"><b>Fixed fee</b>: the invoice uses the estimate. <b>At cost</b>: it uses the receipts (add them under <b>Receipts</b>). Type an invoice amount to overwrite either.</span></div>
+      <div id="sw-hotelslot"></div>
       <div class="intbox" id="sw-internal"><h3><span class="lock">Internal only</span> Costs to ONGIA</h3>
         <div class="intnote">Will not be included on the statement of work or the final invoice sent to RBH. Amounts as paid, no tax added.</div>
         <div class="introw head"><span>What</span><span>Planned</span><span>Paid</span><span></span></div>
@@ -9063,6 +9215,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
       <p class="hint" id="sw-said" style="margin-top:8px">${["sow", "invoice"].map((k) => sow.filed?.[k] ? `${k === "sow" ? "SOW" : "Invoice"} filed ${esc(fmtDate(sow.filed[k].at.slice(0, 10)))}: <a href="${esc(sow.filed[k].url)}" target="_blank" rel="noopener">open</a>` : "").filter(Boolean).join(" · ")}
         The files go in a folder called <b>SOW and Invoice</b> inside the event's folder.</p>
       ${sow.history?.length ? `<details class="settings" style="margin-top:10px"><summary>History (${sow.history.length})</summary><ul style="margin:8px 0 0;padding-left:18px;font-size:13.5px">${sow.history.slice().reverse().map((h) => `<li>${esc(fmtDate(h.at.slice(0, 10)))} · ${esc(h.who)} · ${esc(h.what)}</li>`).join("")}</ul></details>` : ""}`;
+    if (hotel) $("sw-hotelslot").replaceWith(hotel);
     $("sw-reason").value = sow.increaseReason ?? "";
     wire(); sums();
   };
