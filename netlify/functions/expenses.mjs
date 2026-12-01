@@ -12,7 +12,7 @@ import {
 } from "./lib/store.mjs";
 import { syncClaimToSow } from "./lib/sowexpense.mjs";
 import {
-  CATEGORIES, KINDS, MAX_BYTES, TYPES, SHOT_TYPES, ROLE_TITLE, OFFICER_ROLES, APPROVER_ROLES, PAYER, mileageRate, roleOf, approversFor, mayClaim, mayUseCard,
+  CATEGORIES, KINDS, MAX_BYTES, TYPES, SHOT_TYPES, ROLE_TITLE, OFFICER_ROLES, APPROVER_ROLES, PAYER, mileageRate, roleOf, approversFor, mayClaim, mayUseCard, paidOnCard,
   rosterName, whoKey, issueExpenseSession, expenseWho, cleanLine, viewLine, claimSums, monthLabel, eventChoices, sniff,
   executives, inForce, cleanAway, holders, payerOf, awayPreview, submitProblems, claimChecks, statusWords, officers, sowLinesFor,
   cleanPerDiem, isStipend, money, dollars, shortDate, cleanTransfers,
@@ -345,6 +345,18 @@ export default async (req) => {
       for (const k of l.fromRead) line[k] = l[k];
       await putClaimLine(claim.id, line);
     }
+    // On the ONGIA card (Andrew 1 Dec 2026: "after I load an invoice that went onto the ONGIA card, I don't need that to
+    // be approved"): those lines are recorded at once, on a claim of their own marked paid on the card, so they go on
+    // the event's statement of work and are filed without anyone approving or paying them. The rest goes for approval.
+    const onCard = mayUseCard(claim) ? view.lines.filter(paidOnCard) : [];
+    if (onCard.length) {
+      const rest = view.lines.length - onCard.length;
+      const rec = rest ? await splitOff(claim, onCard, me) : claim;
+      await recordOnCard(rec, me, today, url.origin);
+      if (!rest) return json({ claim: await claimView(await getClaim(rec.id), ctx), recorded: { lines: onCard.length, amount: claimSums(onCard).card } });
+      Object.assign(view, await claimView(claim, ctx));
+      view.recorded = { lines: onCard.length, amount: claimSums(onCard).card };
+    }
     const again = claim.status === "rejected";
     if (!claim.test && await boardTestOn()) claim.trial = true;
     for (const r of OFFICER_ROLES) delete claim[`signed_${r}`];
@@ -360,7 +372,7 @@ export default async (req) => {
     await markWaiting(claim.id, true);
     await askApprovers(claim, ctx);
     await startFiling(url.origin, claim.id);
-    return json({ claim: await claimView(await getClaim(claim.id), ctx) });
+    return json({ claim: await claimView(await getClaim(claim.id), ctx), ...(view.recorded ? { recorded: view.recorded } : {}) });
   }
 
   if (req.method === "POST" && q("decide")) {
@@ -653,6 +665,55 @@ async function currentDraft(me, test = false, { working = "", fresh = false, kee
   throw new Error("Couldn't start a new claim.");
 }
 
+/**
+ * ONGIA card lines moved off a claim onto one of their own: the line, what Claude read, the receipt, its small picture
+ * and the card statement go across, and come off the first. Returns the new claim.
+ */
+async function splitOff(claim, lines, me) {
+  const id = `${claim.id.slice(0, 30)}-c${Date.now().toString(36).slice(-5)}`;
+  const rec = { id, owner: claim.owner, status: "draft", createdAt: now(), updatedAt: now(), month: claim.month, history: [{ at: now(), what: `the ONGIA card lines of claim ${claim.id}`, by: me.name }],
+    ...(claim.test ? { test: true } : {}), ...(claim.trial ? { trial: true } : {}) };
+  await putClaim(rec);
+  await markMine(whoKey(claim.owner.email), id);
+  for (const l of lines) {
+    const line = await getClaimLine(claim.id, l.id);
+    if (!line) continue;
+    const read = await getClaimRead(claim.id, l.id);
+    for (const kind of ["file", "thumb", "shot"]) {
+      const f = await getClaimFile(kind, claim.id, l.id);
+      if (f) await putClaimFile(kind, id, l.id, f.bytes, { name: f.name, type: f.type });
+    }
+    if (read) await putClaimRead(id, l.id, read);
+    await putClaimLine(id, line);
+    await deleteClaimLine(claim.id, l.id);
+  }
+  claim.history = [...(claim.history ?? []), { at: now(), what: `${lines.length} ONGIA card line${lines.length === 1 ? "" : "s"} recorded on their own, no approval needed`, by: me.name }];
+  await putClaim(claim);
+  return rec;
+}
+
+/** A claim of ONGIA card lines, recorded: paid on the card, locked, on the event's statement of work, and filed. */
+async function recordOnCard(claim, me, today, origin) {
+  const lines = await shownLines(claim);
+  const sums = claimSums(lines);
+  for (const l of lines) {
+    if (!l.fromRead?.length) continue;
+    const line = await getClaimLine(claim.id, l.id);
+    for (const k of l.fromRead) line[k] = l[k];
+    await putClaimLine(claim.id, line);
+  }
+  Object.assign(claim, {
+    status: "paid", card: true, sentAt: now(), submittedAt: claim.submittedAt ?? now(), month: claim.month || monthLabel(today),
+    total: sums.total, sums, round: (claim.round ?? 0) + 1,
+    paid: { card: true, ref: "", date: today, by: { email: me.email, name: me.name }, at: now() },
+    history: [...(claim.history ?? []), { at: now(), what: "recorded: paid on the ONGIA card, no approval needed", by: me.name }],
+  });
+  await putClaim(claim);
+  await indexClaim(claim, lines).catch((e) => console.error("expense dupes index", e));
+  await syncSow(claim);
+  await startFiling(origin, claim.id);
+}
+
 async function touch(claim) {
   claim.updatedAt = now();
   await putClaim(claim);
@@ -812,7 +873,7 @@ export async function claimView(claim, { me, aways, today, names }) {
     sums, lines: shown, missing: shown.filter((l) => l.problems.length).length,
     approvers: approversFor(claim.owner?.email).map((r) => ROLE_TITLE[r]),
     slots, payer: { email: payer.email, name: names(payer.email), for: payer.for ? ROLE_TITLE[PAYER] : "", practice: !!payer.practice },
-    rejected: claim.rejected ?? null, paid: claim.paid ?? null,
+    rejected: claim.rejected ?? null, paid: claim.paid ?? null, card: !!claim.card,
     // Where it is filed on SharePoint, or why it isn't. Ids and the receipt list stay on the server.
     filed: claim.filed ? { at: claim.filed.at ?? null, folderUrl: claim.filed.folderUrl ?? "", folder: claim.filed.folder ?? "", status: claim.filed.status ?? "", problem: claim.filed.problem ?? "", failedAt: claim.filed.failedAt ?? null, skipped: !!claim.filed.skipped, reason: claim.filed.reason ?? "" } : null,
     history: claim.history ?? [],
@@ -837,7 +898,7 @@ export async function claimView(claim, { me, aways, today, names }) {
 // A claim in a list. Paid claims carry the day they were paid and what is on them (Andrew 3 Nov 2026: "the date and the
 // amount obviously will show the day it was paid out"); an approved one, the day it was approved.
 const summary = (c, names, extra = {}) => ({ id: c.id, owner: { name: c.owner?.name, email: c.owner?.email }, payee: c.payee ? { name: c.payee.name, kind: c.payee.kind ?? "presenter", eventTitle: c.payee.eventTitle } : null, status: c.status, words: statusWords(c), month: c.month ?? "", total: c.total ?? null, sentAt: c.sentAt ?? null, test: !!c.test, trial: !!c.trial,
-  approvedAt: c.approvedAt ?? null, paidOn: c.paid?.date ?? null, sums: c.sums ? { receipts: c.sums.receipts ?? 0, mileage: c.sums.mileage ?? 0, noreceipt: c.sums.noreceipt ?? 0 } : null, ...extra });
+  approvedAt: c.approvedAt ?? null, paidOn: c.paid?.date ?? null, ...(c.card ? { card: true, cardTotal: c.sums?.card ?? 0 } : {}), sums: c.sums ? { receipts: c.sums.receipts ?? 0, mileage: c.sums.mileage ?? 0, noreceipt: c.sums.noreceipt ?? 0 } : null, ...extra });
 
 async function home(ctx, test = false) {
   const { me, aways, today, names } = ctx;

@@ -769,7 +769,7 @@ const boardBar = () => (HOME?.boardTest?.on ? `<div class="testbar"><b>BOARD TES
 const testBar = () => boardBar() + (TESTMODE() ? `<div class="testbar"><b>TEST MODE.</b> What you add goes on a test claim, and every step comes back to you to try. Turn it off ${DESK ? "with Test mode, top right" : "in the menu (your initials, top right)"}.</div>` : "");
 /* A claim as a tile (the desk): who or which month, the amount, a line under, and where it stands. */
 function tile(c, name, sub, pill = "") {
-  return `<button type="button" class="tile${VIEW.sel === c.id ? " on" : ""}" data-open="${esc(c.id)}"><span class="tw">${esc(name)}${c.test ? ' <span class="pill test">Test</span>' : c.trial ? ' <span class="pill test">Board test</span>' : ""}</span><span class="ta">${c.total === null || c.total === undefined ? "" : money(c.total)}</span>
+  return `<button type="button" class="tile${VIEW.sel === c.id ? " on" : ""}" data-open="${esc(c.id)}"><span class="tw">${esc(name)}${c.test ? ' <span class="pill test">Test</span>' : c.trial ? ' <span class="pill test">Board test</span>' : ""}</span><span class="ta">${c.card ? money(c.cardTotal ?? 0) : c.total === null || c.total === undefined ? "" : money(c.total)}</span>
     <span class="ts">${esc(sub)}</span>${pill ? `<span class="pill ${PILL[c.status] ?? "mu"}">${esc(pill)}</span>` : "<span></span>"}</button>`;
 }
 const sentWords = (c) => (c.status === "approved" ? `Approved ${shortDay(c.approvedAt)} · waiting for the e-transfer` : `Sent ${shortDay(c.sentAt)} · waiting for approval`);
@@ -794,7 +794,7 @@ function claimScreen() {
       <div class="note quote">"${esc(back.comment)}"</div><div class="tiny" style="margin-top:6px">Change what's needed below, then send it again.</div></div>` : "";
   // Each open claim as a chip, to switch between them; "+ Another" starts a new one (Andrew 14 Nov 2026).
   // Numbered in the order they were started; named for their event once a line says which.
-  const openAll = c ? [{ id: c.id, createdAt: c.createdAt ?? "", about: c.payee?.name || evs[0] || "", status: c.status, n: lines.length, sum: c.sums?.total ?? 0, on: true },
+  const openAll = c ? [{ id: c.id, createdAt: c.createdAt ?? "", about: c.payee?.name || evs[0] || "", status: c.status, n: lines.length, sum: c.sums?.total || c.sums?.card || 0, on: true },
     ...(HOME?.others ?? []).map((o) => ({ id: o.id, createdAt: o.createdAt ?? "", about: o.about, status: o.status, n: o.lines, sum: o.sum }))] : [];
   const order = [...openAll].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((x) => x.id);
   const chipName = (x) => `<span class="nm">${esc(x.about || (x.status === "rejected" ? "Sent back" : `Claim ${order.indexOf(x.id) + 1}`))}</span> · ${x.n ? money(x.sum) : "empty"}`;
@@ -803,8 +803,8 @@ function claimScreen() {
       ${[...openAll].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((x) => `<button type="button" role="tab" aria-selected="${!!x.on}"${x.on ? ` class="on"` : ` data-clsw="${esc(x.id)}"`}>${chipName(x)}</button>`).join("")}</div>` : "";
   const run = `<div class="run" id="running">
       <div class="k">${esc((c?.month || HOME?.month || "").split(" ")[0])} · ${back ? "sent back" : "not sent yet"}${c?.test ? " · test" : ""}</div>
-      <div class="big">${money(c?.sums.total ?? 0)}</div>
-      <div class="s">${lines.length ? esc([countsOf(c.sums), evs.slice(0, 2).join(", ") + (evs.length > 2 ? ` and ${evs.length - 2} more` : "")].filter(Boolean).join(" · ")) : DESK ? "Nothing added yet. Drop your first receipt on the right." : "Nothing added yet. Take a photo of your first receipt."}</div>
+      <div class="big">${money(c?.sums.card && !c.sums.total ? c.sums.card : c?.sums.total ?? 0)}</div>
+      <div class="s">${lines.length ? esc([c.sums.card && !c.sums.total ? "on the ONGIA card, not paid back" : countsOf(c.sums), evs.slice(0, 2).join(", ") + (evs.length > 2 ? ` and ${evs.length - 2} more` : "")].filter(Boolean).join(" · ")) : DESK ? "Nothing added yet. Drop your first receipt on the right." : "Nothing added yet. Take a photo of your first receipt."}</div>
     </div>`;
   // Who the claim is for (Andrew 17 Nov 2026): the member's own, or a presenter's receipts sent to them; the presenter is paid.
   const mineToEdit = !c || ["draft", "rejected"].includes(c.status);
@@ -814,9 +814,12 @@ function claimScreen() {
   const waiting = WAITING ? `<div class="say wt">${WAITING} photo${WAITING === 1 ? " is" : "s are"} kept on this phone, waiting for a signal. ${WAITING === 1 ? "It goes" : "They go"} as soon as you're back online. <button class="linkish" id="retry" type="button" style="display:inline;margin:0;padding:0">Try now</button></div>` : "";
   // Swipe a line left to delete it, as on any phone (Andrew 5 Nov 2026): a red Delete shows behind it; tap it to remove.
   const list = [...groups].map(([d, ls]) => `<div class="day">${d ? esc(dayName(d)) : "Not dated yet"}</div><div class="card lines">${ls.map((l) => `<div class="swipe" data-swl="${esc(l.id)}"><button type="button" class="swdel" tabindex="-1" aria-hidden="true">Delete</button>${lineRow(l, c.id)}</div>`).join("")}</div>`).join("");
+  // ONGIA card lines need no approval (Andrew 1 Dec 2026): all on the card, the button records them; some, it says so.
+  const cardOnly = lines.length && lines.every((l) => l.card && l.kind !== "mileage" && !l.refund);
+  const someCard = !cardOnly && lines.some((l) => l.card && l.kind !== "mileage" && !l.refund);
   const send = lines.length ? `<div id="submitsay" style="margin-top:16px"></div>
-      <button class="btn navy" id="submit" type="button" style="margin-top:6px">${back ? "Send it again" : "Send for approval"}</button>
-      <p class="tiny${DESK ? "" : " center"}" style="margin:8px 4px 0">${c?.test ? `A test claim comes back to you: approve it as the ${esc((c?.approvers ?? HOME.approvers).join(" and as the "))}, then record a pretend payment.` : `It goes to the ${esc((c?.approvers ?? HOME.approvers).join(" and the "))}. Once it's sent it can't be changed, unless one of them sends it back.`}</p>` : "";
+      <button class="btn navy" id="submit" type="button" style="margin-top:6px">${cardOnly ? "Record it" : back ? "Send it again" : "Send for approval"}</button>
+      <p class="tiny${DESK ? "" : " center"}" style="margin:8px 4px 0">${cardOnly ? "On the ONGIA card, so no approval: it goes on the event and is filed straight away." : someCard ? `The ONGIA card ones are recorded straight away, no approval. The rest goes to the ${esc((c?.approvers ?? HOME.approvers).join(" and the "))}.` : c?.test ? `A test claim comes back to you: approve it as the ${esc((c?.approvers ?? HOME.approvers).join(" and as the "))}, then record a pretend payment.` : `It goes to the ${esc((c?.approvers ?? HOME.approvers).join(" and the "))}. Once it's sent it can't be changed, unless one of them sends it back.`}</p>` : "";
   const others = "";
   // A test claim's lines onto the real claim, receipts and all, without uploading again (Andrew 6 Nov 2026).
   const toReal = c?.test && c.status === "draft" && lines.length ? `<button class="btn gold" id="toreal" type="button" style="margin-top:14px${DESK ? ";width:auto" : ""}">Move ${lines.length === 1 ? "this" : `these ${lines.length}`} to my real claim</button>
@@ -891,13 +894,14 @@ async function submitClaim() {
   try {
     const out = await api(`?submit=${c.id}`, { method: "POST" });
     await loadHome();
-    toast(out.claim.test ? "Sent. It's waiting for you under To approve, to try each step." : `Sent to ${out.claim.slots.map((s) => s.name).join(" and ")}.`);
+    const rec = out.recorded ? `${money(out.recorded.amount)} on the ONGIA card recorded, no approval needed.` : "";
+    toast(out.claim.card ? rec : out.claim.test ? `${rec ? `${rec} ` : ""}Sent. It's waiting for you under To approve, to try each step.` : `${rec ? `${rec} ` : ""}Sent to ${out.claim.slots.map((s) => s.name).join(" and ")}.`);
     openClaim(out.claim.id, { claim: out.claim });
   } catch (e) {
     if (e.quiet) return;
     const list = e.body?.problems ?? [];
     $("submitsay").innerHTML = `<div class="say bad"><b>${esc(list.length > 1 ? "A few things to sort out first:" : "Not sent yet.")}</b>${list.length > 1 ? `<ul style="margin:6px 0 0;padding-left:18px">${list.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ` ${esc(list[0] ?? e.message)}`}</div>`;
-    btn.disabled = false; btn.textContent = c.status === "rejected" ? "Send it again" : "Send for approval";
+    btn.disabled = false; btn.textContent = (c.lines ?? []).every((l) => l.card && l.kind !== "mileage" && !l.refund) ? "Record it" : c.status === "rejected" ? "Send it again" : "Send for approval";
     $("submitsay").scrollIntoView({ block: "center", behavior: "smooth" });
   }
 }
@@ -1420,13 +1424,14 @@ function viewScreen(target = ROOT) {
   if (c.payee) h += `<div class="card forcard"><div class="k">${c.payee.kind === "other" ? "For someone else" : "For a presenter"}</div><div style="font-weight:600;font-size:17px">${esc(c.payee.name)}</div>
     <div class="note">${esc([c.payee.organization, c.payee.eventTitle].filter(Boolean).join(" · "))}</div>${c.payee.kind === "other" ? `<div class="note" style="margin-top:4px">Not a presenter or a board member. Each line says what it was for.</div>` : `<div class="note" style="margin-top:4px">${esc(coversText(c.payee))}</div>`}${c.perDiem ? `<div class="note" style="margin-top:4px">Per diem: ${esc(perDiemText(c.perDiem))}</div>` : ""}</div>`;
   h += `<div class="card"><div class="k">${c.payee ? "Sent by" : "From"}</div><div style="font-weight:600;font-size:17px">${esc(c.owner?.name)}${c.owner?.role && c.owner.role !== "member" ? ` · ${esc({ president: "President", vp: "VP", treasurer: "Treasurer" }[c.owner.role])}` : ""}</div>
-    <div class="note">${esc([c.month, countsOf(c.sums)].filter(Boolean).join(" · "))}</div>
-    <div class="big" style="font-family:var(--fd);font-size:30px;margin-top:4px">${money(c.sums.total)}</div>
+    <div class="note">${esc(c.card ? [c.month, "on the ONGIA card, not paid back"].filter(Boolean).join(" · ") : [c.month, countsOf(c.sums)].filter(Boolean).join(" · "))}</div>
+    <div class="big" style="font-family:var(--fd);font-size:30px;margin-top:4px">${money(c.card ? c.sums.card : c.sums.total)}</div>
     <div style="margin-top:4px"><span class="pill ${PILL[c.status] ?? "mu"}">${esc(c.words)}</span></div></div>`;
   // Where it stands, at the top: who has signed, who it waits on, who sent it back.
-  h += `<div class="card"><div class="k">Sign-offs</div>${c.slots.map((s) => slotRow(s, c)).join("")}</div>`;
+  if (!c.card) h += `<div class="card"><div class="k">Sign-offs</div>${c.slots.map((s) => slotRow(s, c)).join("")}</div>`;
   if (c.status === "rejected" && c.rejected) h += `<div class="sentback"><b>Sent back by ${esc(c.rejected.by?.name)}${c.rejected.for ? ` for the ${esc(c.rejected.for)}` : ""} · ${esc(when(c.rejected.at))}</b><div class="note quote">"${esc(c.rejected.comment)}"</div></div>`;
-  if (c.paid) h += `<div class="lock">${ICON_LOCK}<div><b>Paid ${esc(longDate(c.paid.date))}</b> by ${esc(c.paid.by?.name)}${c.paid.for ? ` for the ${esc(c.paid.for)}` : ""} · ${(() => { const r = c.paid.refs?.length ? c.paid.refs : [c.paid.ref]; const t = c.paid.sent?.length ? c.paid.sent : r.map((x) => ({ ref: x, date: c.paid.date }));
+  if (c.paid?.card) h += `<div class="lock">${ICON_LOCK}<div><b>On the ONGIA card</b> · recorded ${esc(longDate(c.paid.date))} by ${esc(c.paid.by?.name)}. No approval or payment needed. Locked.</div></div>`;
+  else if (c.paid) h += `<div class="lock">${ICON_LOCK}<div><b>Paid ${esc(longDate(c.paid.date))}</b> by ${esc(c.paid.by?.name)}${c.paid.for ? ` for the ${esc(c.paid.for)}` : ""} · ${(() => { const r = c.paid.refs?.length ? c.paid.refs : [c.paid.ref]; const t = c.paid.sent?.length ? c.paid.sent : r.map((x) => ({ ref: x, date: c.paid.date }));
     return r.length > 1 ? `${r.length} e&#8209;transfers ${t.map((x) => `<b>${esc(x.ref)}</b> (${esc(shortDay(x.date))})`).join(", ")}` : `e-transfer <b>${esc(r[0])}</b>`; })()}. Locked.</div></div>`;
   if (c.status !== "draft") h += checksBox(c);
   // Every receipt and card statement on the claim, one after another, zoomable: what an approver checks before Approve.

@@ -730,5 +730,6 @@ export { dollars };
 
 /** What a claim is waiting for, in words for its list row. */
 export function statusWords(c) {
+  if (c.card && c.status === "paid") return "On the ONGIA card";
   return { draft: "Not sent yet", submitted: "Waiting for approval", rejected: "Sent back", approved: "Approved, waiting for payment", paid: "Paid" }[c.status] ?? c.status;
 }

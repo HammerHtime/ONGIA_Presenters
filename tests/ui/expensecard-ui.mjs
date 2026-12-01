@@ -38,7 +38,10 @@ const add = async (vendor, total, card) => {
   await p.waitForSelector("#running", { timeout: 10000 }); await p.waitForTimeout(800);
 };
 await add("Joe Beef", 2100, true);
+const fresh = before === 0;
+if (fresh) ok("only card receipts: the button says Record it, no approval", (await p.textContent("#submit")) === "Record it" && /no approval/.test(await p.textContent("body")), await p.textContent("#submit"));
 await add("Taxi Diamond", 45.2, false);
+ok("with one of your own too: the button sends for approval and says the card one needs none", (await p.textContent("#submit")) === "Send for approval" && /ONGIA card ones are recorded straight away, no approval/.test(await p.textContent("body")));
 const big = Number(String(await p.textContent("#running .big")).replace(/[$,]/g, ""));
 ok("the running total grows by the taxi only: what's paid back", Math.round((big - before) * 100) / 100 === 45.2, `${before} → ${big}`);
 ok("under it: plus $2,100 on the ONGIA card, not paid back", /plus \$2,100\.00 on the ONGIA card, not paid back/.test(await p.textContent("#running")), await p.textContent("#running"));
@@ -60,6 +63,33 @@ ok("no errors", !errs.length, errs.join(" | "));
   ok("a board member sees Expense and Refund only", (await m.locator("#f-rfrow button").allInnerTexts()).join("|") === "Expense|Refund");
   const mh = await (await fetch(`${S}/api/expenses`, { headers: { "x-expense-key": mk } })).json();
   for (const c of [mh.current, ...(mh.open ?? [])].filter((c) => c?.id && c.status === "draft")) await fetch(`${S}/api/expenses?claim=${c.id}`, { method: "DELETE", headers: { "x-expense-key": mk } });
+}
+const b2 = b;
+// A card-only claim, recorded: a new page, a new claim with one dinner, Record it.
+{
+  const h0 = await (await fetch(`${S}/api/expenses`, { headers: { "x-expense-key": key } })).json();
+  for (const c of [h0.current, ...(h0.open ?? [])].filter((c) => c?.id && c.status === "draft")) await fetch(`${S}/api/expenses?claim=${c.id}`, { method: "DELETE", headers: { "x-expense-key": key } });
+  const c2 = await b2.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const q = await c2.newPage();
+  await q.addInitScript(([t, me]) => { localStorage.setItem("ongia-exp-session", t); localStorage.setItem("ongia-exp-me", JSON.stringify(me)); }, [key, { email, name }]);
+  q.on("dialog", (d) => d.accept());
+  await q.goto(`${S}/expenses`, { waitUntil: "networkidle" }); await q.waitForSelector("#running");
+  await mock({ isReceipt: true, vendor: "Toqué", date: day(-2), total: 1800, tax: 207.08, currency: "CAD", category: 8, what: "Group dinner", confidence: "high", notes: null });
+  await q.locator("#cam").setInputFiles(D + "receipt1.jpg");
+  await q.waitForFunction(() => document.getElementById("f-paidTo")?.value === "Toqué", null, { timeout: 15000 });
+  await q.click('[data-rf="card"]'); await q.click("#save");
+  await q.waitForSelector("#submit", { timeout: 10000 }); await q.waitForTimeout(600);
+  ok("one card receipt: Record it", (await q.textContent("#submit")) === "Record it");
+  await q.screenshot({ path: D + "expcard-record-phone.png" });
+  await q.click("#submit"); await q.waitForTimeout(2500);
+  const t = await q.textContent("body");
+  ok("recorded at once: On the ONGIA card, no approval or payment needed", /On the ONGIA card/.test(t) && /No approval or payment needed/.test(t), t.slice(0, 400));
+  await q.screenshot({ path: D + "expcard-recorded-phone.png" });
+  const hh = await (await fetch(`${S}/api/expenses`, { headers: { "x-expense-key": key } })).json();
+  const recd = JSON.stringify(hh).match(/"id":"([^"]+)","owner":\{[^}]*\},"payee":null,"status":"paid","words":"On the ONGIA card"/);
+  if (recd) await fetch(`${S}/api/expenses?claim=${recd[1]}`, { method: "DELETE", headers: { "x-expense-key": key } });
+  ok("the recorded test claim is cleaned up", !!recd);
+  await c2.close();
 }
 await b.close();
 // Leave nothing behind for the screen tests after this one.
