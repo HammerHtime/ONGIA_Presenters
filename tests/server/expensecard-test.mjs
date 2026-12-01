@@ -8,7 +8,7 @@ delete process.env.MS_TENANT_ID; delete process.env.MS_CLIENT_ID; delete process
 const F = REPO + "netlify/functions/";
 const store = await import(F + "lib/store.mjs");
 const { putEvent, putSow, getSow, getReceipts, putClaim, putClaimLine } = store;
-const { cleanLine, viewLine, claimSums, withCardRow, paidOnCard, eventChoices, sowLinesFor, hstOf } = await import(F + "lib/expenses.mjs");
+const { cleanLine, viewLine, claimSums, withCardRow, paidOnCard, eventChoices, sowLinesFor, hstOf, mayUseCard } = await import(F + "lib/expenses.mjs");
 const { syncClaimToSow } = await import(F + "lib/sowexpense.mjs");
 const { needsApprovalMail } = await import(F + "lib/expensemail.mjs");
 const { claimPdf } = await import(F + "lib/expensepdf.mjs");
@@ -57,5 +57,9 @@ ok("approved: the dinners are on the event's Dinners line, before tax, paid by t
   items.filter((i) => i.lineId === "din").length === 2 && items.filter((i) => i.lineId === "din").every((i) => i.paidBy?.name === "ONGIA card") && items.find((i) => i.lineId === "din").total === 2100, JSON.stringify(items));
 ok("the taxi is paid by the person", items.find((i) => i.lineId === "trav").paidBy?.email === "president@ongia.ca");
 
+// Only the president and the VP carry the card.
+ok("the president and the VP may use the ONGIA card", mayUseCard({ owner: { email: "president@ongia.ca" } }) && mayUseCard({ owner: { email: "vp_operations@ongia.ca" } }));
+ok("a board member may not", !mayUseCard({ owner: { email: "treasurer@ongia.ca" } }) && !mayUseCard({ owner: { email: "j.johal@ongia.ca" } }));
+ok("nor a claim for a presenter", !mayUseCard({ owner: { email: "president@ongia.ca" }, payee: { name: "P", email: "p@x.ca" } }));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

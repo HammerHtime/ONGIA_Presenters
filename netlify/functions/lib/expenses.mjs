@@ -51,6 +51,9 @@ export const noHst = (l) => l?.kind === "mileage" || isStipend(l) || l?.adjust =
  */
 export const paidOnCard = (l) => l?.card === true && !l?.refund && l?.kind !== "mileage";
 export const CARD_WORDS = "ONGIA card";
+/** Who carries the ONGIA card (Andrew 1 Dec 2026: "the only two people … are the president and vice president"). */
+export const CARD_ROLES = ["president", "vp"];
+export const mayUseCard = (claim) => !claim?.payee && CARD_ROLES.includes(roleOf(claim?.owner?.email));
 /**
  * The lines for the claim form (the Excel and the PDF): an ONGIA card line marked as such, and one row after them taking
  * the card's total off, so the form's own total is what is paid to the person.
