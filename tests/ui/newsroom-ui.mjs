@@ -88,7 +88,7 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
     ok("wide: and says so when nothing matches", /0 stories/.test(await p.locator("#nr-n").innerText()) && /No story matches/.test(await p.locator("#nr-rows").innerText()));
     await p.fill("#nr-q", "");
     await p.locator('[data-nrtab="control"]').click(); await p.waitForTimeout(900);
-    ok("wide: the Control room: off, up to 10 stories and top 2 as posts, written on the Claude plan, Buffer not connected", /off: nothing runs on its own/.test(await p.locator(".nrcard").first().innerText()) && await p.locator("#nr-articles").inputValue() === "10" && await p.locator("#nr-posts").inputValue() === "2" && /On your Claude plan/.test(await p.locator(".nrcard").first().innerText()) && /Not connected yet/.test(await p.locator(".nrcard").first().innerText()));
+    ok("wide: the Control room: off, up to 10 stories and top 2 as posts, written on the Claude plan, Buffer drafts on Instagram, LinkedIn and X", /off: nothing runs on its own/.test(await p.locator(".nrcard").first().innerText()) && await p.locator("#nr-articles").inputValue() === "10" && await p.locator("#nr-posts").inputValue() === "2" && /On your Claude plan/.test(await p.locator(".nrcard").first().innerText()) && /go in as drafts on Instagram, LinkedIn and X/.test(await p.locator(".nrcard").first().innerText()));
     const night = p.locator("[data-nrnight]").first();
     ok("wide: the night's line: Sample, 2 stories, 1 post, no cost line", /Sample · 2 stories, 1 post$/.test((await night.locator("summary").innerText()).trim()), await night.locator("summary").innerText());
     await night.locator("summary").click(); await p.waitForTimeout(800);
