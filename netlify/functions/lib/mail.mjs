@@ -35,6 +35,7 @@ export const EVENTS_FROM = process.env.EVENTS_MAIL_FROM || "ONGIA Events <events
 const GRAPH_DISPLAY = process.env.MS_MAIL_FROM_NAME || "ONGIA Training";
 // ONGIA Expenses: the board's claims (Andrew 3 Nov 2026: they came from "Conference Speakers"; Microsoft shows the
 // speakers' mailbox under its own name, whatever name the app gives). See sendExpenseMail.
+export const REVIEW_FROM = process.env.REVIEW_MAIL_FROM || "ONGIA Board Review <review@send.ongia.ca>";
 export const EXPENSES_FROM = process.env.EXPENSES_MAIL_FROM || "ONGIA Expenses <expenses@send.ongia.ca>";
 
 export function mailTransport() {
@@ -109,6 +110,16 @@ export async function sendExpenseMail(message) {
   if (!to.length) return { skipped: true, reason: "A practice event's made-up address." };
   if (!process.env.RESEND_API_KEY) return sendMail({ ...message, to });
   return sendViaResend({ ...message, to }, EXPENSES_FROM);
+}
+
+/**
+ * Mail from the board review: through Resend as "ONGIA Board Review", not the presenters' mailbox (Andrew 2 Dec 2026:
+ * "The email for the 360 review comes from the Ongiaspeakers@ email"). The sending address takes no mail; replies go
+ * to `replyTo` (the president, from the board roster). Without a Resend key it goes the usual way instead.
+ */
+export async function sendReviewMail(message) {
+  if (!process.env.RESEND_API_KEY) return sendMail(message);
+  return sendViaResend(message, REVIEW_FROM);
 }
 
 /**
