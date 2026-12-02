@@ -18,7 +18,8 @@ import { todayIso } from "./deadlines.mjs";
  * and the server refuses everyone else. The desk's shared key is nobody here.
  */
 export const FLOOR = 5;
-export const SCALE = { 5: "Outstanding: a model for the board", 4: "Strong: does this well consistently", 3: "Meets expectations", 2: "Sometimes falls short", 1: "Rarely does this" };
+// Andrew, 2 Dec 2026: "1 = rarely, 5 = consistently, — = can't judge." The points between read the same way.
+export const SCALE = { 5: "Consistently", 4: "Usually", 3: "Often", 2: "Sometimes", 1: "Rarely" };
 
 /** The questions, kept on each cycle when it opens so a later year can change the wording without rewriting old reports. */
 export const QUESTIONS = {
@@ -30,7 +31,7 @@ export const QUESTIONS = {
     { id: "prep", title: "Prepared and contributes", text: "How well does this director show up prepared and contribute at meetings?", help: "Consider whether they arrive on time, review materials beforehand and take an active part in the discussion.", selfText: "How well do I show up prepared and contribute at meetings?", selfHelp: "Consider whether I arrive on time, review materials beforehand and take an active part in the discussion." },
     { id: "follow", title: "Follows through", text: "How reliably does this director follow through on commitments?", help: "Consider whether they complete the work they agreed to take on by the agreed deadline.", selfText: "How reliably do I follow through on commitments?", selfHelp: "Consider whether I complete the work I agreed to take on by the agreed deadline." },
     { id: "beyond", title: "Contributes between meetings", text: "How well does this director contribute between meetings?", help: "Consider the work they do in their portfolio, on committees, at events or on other agreed assignments.", selfText: "How well do I contribute between meetings?", selfHelp: "Consider the work I do in my portfolio, on committees, at events or on other agreed assignments." },
-    { id: "goals26", title: "Advances the 2026 goals", text: "How well does this director help advance ONGIA's 2026 goals?", help: "Consider their contribution to one or more of the three priorities: establishing ONGIA as the go-to centre, helping ONGIA grow or address gaps, and improving website resources and publications.", selfText: "How well do I help advance ONGIA's 2026 goals?", selfHelp: "Consider my contribution to one or more of the three priorities: establishing ONGIA as the go-to centre, helping ONGIA grow or address gaps, and improving website resources and publications." },
+    { id: "goals26", title: "Advances the 2026 goals", text: "How well did this director help advance ONGIA's 2026 goals?", help: "Consider their contribution to one or more of the three pillars: Legitimize ONGIA as the \"Go-To Centre\"; Growth & Gaps; and Website: enhance with material publications.", selfText: "How well did I help advance ONGIA's 2026 goals?", selfHelp: "Consider my contribution to one or more of the three pillars: Legitimize ONGIA as the \"Go-To Centre\"; Growth & Gaps; and Website: enhance with material publications." },
   ],
   president: [
     { id: "meetings", title: "Chairs meetings", text: "How effectively does the president chair meetings?", help: "Consider whether directors have a fair chance to speak and leave knowing what was decided.", selfText: "How effectively do I chair meetings?", selfHelp: "Consider whether directors have a fair chance to speak and leave knowing what was decided." },
@@ -46,15 +47,16 @@ export const QUESTIONS = {
   comment: null,
   presidentComments: [],
   self: [
-    { id: "delivered", text: "What did I deliver this year? Three examples." },
+    { id: "delivered", text: "What did I deliver in 2026? Three examples." },
     // Andrew, 28 Nov 2026: what each director did toward the board's three pillars for 2026.
     { id: "goals", text: "What did I do to help ONGIA reach its 2026 goals? For each of the three pillars, list what I did: (1) Legitimize ONGIA as the \"Go-To Centre\"; (2) Growth & Gaps; (3) Website: enhance with material publications." },
-    { id: "portfolio", text: "How did I strengthen my portfolio this year to benefit ONGIA? Give examples of how I grew or improved it." },
+    { id: "portfolio", text: "How did I strengthen my portfolio in 2026 to benefit ONGIA? Give examples of how I grew or improved it." },
     { id: "short", text: "Where did I fall short, and why?" },
-    { id: "commit", text: "What will I commit to in the coming year?" },
+    // Andrew, 2 Dec 2026: the two questions about 2027 split: what I'll do in my current role, and something new.
+    { id: "commit", text: "What will I commit to in my current role in 2027?" },
+    { id: "next", text: "What new responsibility or project would I like to take on in 2027?" },
     // The president's own self-review reads "How can the board support me?" (Andrew, 30 Nov 2026).
     { id: "support", text: "How can the board or the president support me?", presidentText: "How can the board support me?" },
-    { id: "next", text: "What would I like to take on next year?" },
   ],
   // Andrew, 29 Nov 2026: "Remove the section of the board as a whole. Don't need those." The board part of the
   // review is now the executive's questions alone; reviews that ran with board questions keep them.
@@ -279,8 +281,8 @@ export async function saveSelf(c, email, body, today = todayIso()) {
   const why = Object.fromEntries(qs.filter((q) => ratings[q.id] === "na").map((q) => [q.id, String(body.why?.[q.id] ?? "").trim().slice(0, 300)]));
   const rec = { answers, ratings, why, savedAt: new Date().toISOString() };
   if (body.send === true) {
-    if (!answers.delivered) return { error: "Say what you delivered this year before you send it.", status: 400 };
-    if (c.questions.self.some((q) => q.id === "grow") && !answers.grow) return { error: "Say how you helped ONGIA grow this year, with an example or two, before you send it.", status: 400 };
+    if (!answers.delivered) return { error: "Say what you delivered in 2026 before you send it.", status: 400 };
+    if (c.questions.self.some((q) => q.id === "grow") && !answers.grow) return { error: "Say how you helped ONGIA grow in 2026, with an example or two, before you send it.", status: 400 };
     if (c.questions.self.some((q) => q.id === "goals") && !answers.goals) return { error: "Say what you did toward the 2026 goals, pillar by pillar, before you send it.", status: 400 };
     const missing = qs.find((q) => ratings[q.id] === null);
     if (missing) return { error: `Rate yourself on "${missing.title}" before you send it.`, status: 400 };

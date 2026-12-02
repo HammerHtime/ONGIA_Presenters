@@ -302,7 +302,7 @@ function wireProgress(C, redraw) {
 }
 
 /* ---------- answering ---------- */
-const scaleHtml = (qid, val, S) => `<div class="scale" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-q="${qid}" data-v="${n}" class="${val === n ? "on" : ""}" aria-pressed="${val === n}" title="${esc(S[n])}">${n}</button>`).join("")}<button type="button" class="na${val === "na" ? " on" : ""}" data-q="${qid}" data-v="na" aria-pressed="${val === "na"}" title="Not enough firsthand observation">—</button></div><div class="word" data-w="${qid}">${val === "na" ? "— · Not enough firsthand observation; it never counts" : val ? `${val} · ${esc(S[val])}` : ""}</div>`;
+const scaleHtml = (qid, val, S) => `<div class="scale" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-q="${qid}" data-v="${n}" class="${val === n ? "on" : ""}" aria-pressed="${val === n}" title="${esc(S[n])}">${n}</button>`).join("")}<button type="button" class="na${val === "na" ? " on" : ""}" data-q="${qid}" data-v="na" aria-pressed="${val === "na"}" title="Can't judge">—</button></div><div class="word" data-w="${qid}">${val === "na" ? "— · Can't judge; it never counts" : val ? `${val} · ${esc(S[val])}` : ""}</div>`;
 // A question asked in full has what to consider under it (Andrew's 2026 wording); an older one is "Title. Text".
 const whyHtml = (qid, why = "") => `<textarea data-why="${qid}" maxlength="300" placeholder="Why haven't you seen enough to rate this? (required)" aria-label="Why you haven't seen enough to rate this" style="margin-top:8px;min-height:60px">${esc(why)}</textarea>`;
 const qHtml = (q, val, S, why = "") => `<div class="q"><div class="t">${q.help ? `<b>${esc(q.text)}</b><div class="hint" style="margin:4px 0 0">${esc(q.help)}</div>` : `<b>${esc(q.title)}.</b> ${esc(q.text)}`}</div>${scaleHtml(q.id, val, S)}${val === "na" ? whyHtml(q.id, why) : ""}</div>`;
@@ -311,13 +311,15 @@ const whys = (root) => Object.fromEntries([...root.querySelectorAll("[data-why]"
 const missingWhy = (root, qs, vals) => { const w = whys(root); return qs.find((q) => vals[q.id] === "na" && !w[q.id]); };
 // A section heading inside a review (Andrew: "Break it into sections").
 const secHtml = (title, line) => `<div class="q" style="background:var(--sunk)"><div class="t"><b>${esc(title)}</b>${line ? `<div class="hint" style="margin:4px 0 0">${esc(line)}</div>` : ""}</div></div>`;
-const RATE_LINE = "Rate each item based on what you observed in 2026. Select — if you haven't seen enough to give a fair rating.";
+// Andrew, 2 Dec 2026: label the scale.
+const SCALE_KEY = "1 = rarely, 5 = consistently, — = can't judge.";
+const RATE_LINE = `Rate each item based on what you observed in 2026. ${SCALE_KEY}`;
 function wireScale(root, vals, S, onChange) {
   root.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => {
     const q = b.dataset.q, v = b.dataset.v === "na" ? "na" : Number(b.dataset.v);
     vals[q] = v;
     root.querySelectorAll(`[data-q="${q}"]`).forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
-    root.querySelector(`[data-w="${q}"]`).textContent = v === "na" ? "— · Not enough firsthand observation; it never counts" : `${v} · ${S[v]}`;
+    root.querySelector(`[data-w="${q}"]`).textContent = v === "na" ? "— · Can't judge; it never counts" : `${v} · ${S[v]}`;
     const box = root.querySelector(`[data-why="${q}"]`);
     if (v === "na" && !box) { root.querySelector(`[data-w="${q}"]`).insertAdjacentHTML("afterend", whyHtml(q)); const t = root.querySelector(`[data-why="${q}"]`); t.oninput = () => onChange?.(); t.focus(); }
     if (v !== "na" && box) box.remove();
@@ -367,7 +369,7 @@ function selfView(C) {
     let body = "";
     if (at === "self") body = `${head(1, "Your self-review")}
       ${C.questions.self.map((q) => ({ ...q, text: C.roles.president && q.presidentText ? q.presidentText : q.text })).map((q) => `<div class="q"><div class="t">${esc(q.text)}</div><textarea data-a="${q.id}" aria-label="${esc(q.text)}">${esc(answers[q.id] ?? "")}</textarea>${q.id === (C.questions.self.some((x) => x.id === "goals") ? "goals" : "delivered") ? `<p class="hint">Your colleagues see ${C.questions.self.some((x) => x.id === "goals") ? "these two answers" : "this answer"} beside their questions about you. The rest is for the committee and your own report.</p>` : ""}</div>`).join("")}
-      <div class="q" style="background:var(--sunk)"><div class="t"><b>Rate yourself</b>, on the questions your colleagues answer about you.</div></div>
+      <div class="q" style="background:var(--sunk)"><div class="t"><b>Rate yourself</b>, on the questions your colleagues answer about you.<div class="hint" style="margin:4px 0 0">${esc(SCALE_KEY)}</div></div></div>
       ${M.selfQuestions.map((q) => qHtml({ ...q, text: q.selfText ?? q.text, help: q.selfHelp ?? q.help }, vals[q.id] ?? null, C.scale, selfWhy[q.id] ?? "")).join("")}`;
     if (at === "exec") body = `${head(step + 1, "The executive team")}${secHtml("Executive team review", `Rate the four executive members together as one team. ${RATE_LINE} Sent without your name.`)}
       ${execQs.map((q) => qHtml(q, ex.ratings[q.id] ?? null, C.scale, ex.why[q.id] ?? "")).join("")}`;
@@ -389,7 +391,7 @@ function selfView(C) {
       const nw = missingWhy(ROOT, qs, v);
       if (nw) { toast(`Say why you haven't seen enough to rate "${nw.title}".`, true); ROOT.querySelector(`[data-why="${nw.id}"]`)?.focus(); return false; }
       if (at === "self") { const need = ["delivered", ...(C.questions.self.some((q) => q.id === "goals") ? ["goals"] : [])].find((id) => !String(answers[id] ?? "").trim());
-        if (need) { toast(need === "goals" ? "Say what you did toward the 2026 goals before you go on." : "Say what you delivered this year before you go on.", true); return false; } }
+        if (need) { toast(need === "goals" ? "Say what you did toward the 2026 goals before you go on." : "Say what you delivered in 2026 before you go on.", true); return false; } }
       return true;
     };
     $("next")?.addEventListener("click", () => { collect(); if (!check()) return; step++; (selfView.step ??= {})[C.id] = step; draw(); window.scrollTo(0, 0); });
@@ -491,7 +493,7 @@ async function reportView(C, k) {
   const S = R.self?.answers ?? {};
   ROOT.innerHTML = `${back(`#/c/${C.id}`, "Back")}<div class="card"><div class="sum"><span><b>${esc(R.name)} · ${C.year}</b> · ${R.raters} colleague${R.raters === 1 ? "" : "s"} rated${R.released ? ` · released ${fmt(R.released.at)}` : ""}</span><button class="mini" id="pdf" type="button">PDF</button></div>
     <div class="key"><span>▬ ${esc(R.name.split(" ")[0])}'s average</span><span style="color:var(--gold)">│ board average</span><span style="color:var(--late)">○ own rating</span></div>${rows}
-    ${R.naWhy?.length ? `<div class="del"><b>Why some said — (not enough firsthand observation)</b> <i>(committee only, no names)</i>${R.naWhy.map((w) => `\n<i>${esc(w.title)}</i>${w.items.map((x) => `\n“${esc(x)}”`).join("")}`).join("")}</div>` : ""}
+    ${R.naWhy?.length ? `<div class="del"><b>Why some said — (can't judge)</b> <i>(committee only, no names)</i>${R.naWhy.map((w) => `\n<i>${esc(w.title)}</i>${w.items.map((x) => `\n“${esc(x)}”`).join("")}`).join("")}</div>` : ""}
     ${R.comments.map((c) => `<div class="del"><b>${esc(c.text.replace(/^Optional: one thing they/, "One thing they"))}</b> <i>(${c.items.length ? `${c.items.length}, in random order, no names` : `too few to show: ${c.n} of ${floor}`})</i>${c.items.map((x) => `\n“${esc(x)}”`).join("")}</div>`).join("")}
     <div class="facts"><b>${esc(R.facts.year)}:</b> on ${R.facts.on ? `${R.facts.on} event${R.facts.on === 1 ? "" : "s"}` : "no events"}${R.facts.led?.length ? `, led ${esc(R.facts.led.join(", "))}` : ""}${R.facts.meetings ? ` · ${esc(R.facts.meetings)} board meetings` : ""}</div>
     ${R.self ? `<div class="del"><b>Self-review</b>${C.questions.self.map((q) => S[q.id] ? `\n<i>${esc(R.president && q.presidentText ? q.presidentText : q.text)}</i>\n${esc(S[q.id])}` : "").join("\n")}</div>` : `<div class="del"><i>No self-review submitted.</i></div>`}

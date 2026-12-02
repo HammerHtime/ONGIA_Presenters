@@ -52,16 +52,16 @@ export function openMessage(c, d) {
   const peers = peersOf(c, d.email).length;
   // A review with no dates (Andrew, 29 Nov 2026): self-review first; each colleague opens for review as their self-review comes in.
   if (c.rolling) return message(c, d, `Board review ${c.year}: your self-review`, "Your self-review is open", [
-    "This year's board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for the year ahead. The aim is to help each of us do better.",
-    `Start with your review. It has three parts, sent together: your self-review (what you delivered, what you did toward the 2026 goals, and what you'll commit to), a few ratings of the executive team, and a few on the president's leadership. It takes about 20 minutes.${c.selfBy ? ` Please send it by <b>${esc(day(c.selfBy))}</b>.` : ""}`,
+    `The ${c.year} board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for ${Number(c.year) + 1}. The aim is to help each of us do better.`,
+    `Start with your review. It has three parts, sent together: your self-review (what you delivered, what you did toward the ${c.year} goals, and what you'll take on in ${Number(c.year) + 1}), a few ratings of the executive team, and a few on the president's leadership. It takes about 20 minutes.${c.selfBy ? ` Please send it by <b>${esc(day(c.selfBy))}</b>.` : ""}`,
     peers ? `Once you've sent yours, you can review each colleague whose review is in. You'll get an email each time a colleague is ready. Each one is ${RATINGS(c)} quick ratings, about 2 minutes, so you can do a few whenever you have time.`
       : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. Once your self-review is in, you'll also do the executive team review.",
     peers ? ANON : "",
     testNote(c),
   ], "Start my self-review");
   return message(c, d, `Board review ${c.year}: your self-review`, "Your self-review is open", [
-    "This year's board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for the year ahead. The aim is to help each of us do better.",
-    `Start with your self-review: what you delivered, where you fell short, and what you'll commit to. It takes about 15 minutes. Please send it by <b>${esc(day(dayBefore(c.peerOpens)))}</b>.`,
+    `The ${c.year} board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for ${Number(c.year) + 1}. The aim is to help each of us do better.`,
+    `Start with your self-review: what you delivered, where you fell short, and what you'll take on in ${Number(c.year) + 1}. It takes about 15 minutes. Please send it by <b>${esc(day(dayBefore(c.peerOpens)))}</b>.`,
     peers ? `On ${esc(day(c.peerOpens))} you'll get a second email asking you to review ${whom(c, d)}. It's ${RATINGS(c)} quick ratings${peers === 1 ? " and takes about 2 minutes" : " per person, about 2 minutes each"}.`
       : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. You'll still do the executive team review.",
     peers ? ANON : "",
@@ -159,7 +159,7 @@ export async function openMail(c) {
 /** When the committee releases someone's report (Andrew 26 Nov 2026): it's ready to read, with a PDF to keep. */
 export function releasedMessage(c, d) {
   return message(c, d, `Board review ${c.year}: your report is ready`, "Your review is ready to read", [
-    "The review committee has released your report from this year's board review. It has your colleagues' ratings and comments, your self-review, and the commitments you agreed with the committee.",
+    `The review committee has released your report from the ${c.year} board review. It has your colleagues' ratings and comments, your self-review, and the commitments you agreed with the committee.`,
     "Comments appear without names. You can read it any time and download a PDF copy to keep.",
   ], "Read my report");
 }
