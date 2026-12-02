@@ -1,9 +1,9 @@
 import { esc } from "./text.mjs";
-import { layout, sendMail } from "./mail.mjs";
+import { layout, sendReviewMail } from "./mail.mjs";
 import { siteUrl } from "./site.mjs";
 import { formatDate, todayIso } from "./deadlines.mjs";
 import { putMeta, getMeta } from "./store.mjs";
-import { listCycles, phaseOf, peersOf, getSelf, getDone, keyOf, isCommittee, reviewersOf, isPresidentOf } from "./review.mjs";
+import { rolesOf, listCycles, phaseOf, peersOf, getSelf, getDone, keyOf, isCommittee, reviewersOf, isPresidentOf } from "./review.mjs";
 
 /**
  * The board review's emails (lib/review.mjs): one when a cycle opens (the self-review), one when the peer round opens,
@@ -141,8 +141,10 @@ export async function reminderMessage(c, d, left, today = todayIso()) {
   ], "Finish my review");
 }
 
+// Replies reach the president, as named on the board roster (Andrew 2 Dec 2026), never a per-review field.
 async function send(msg) {
-  const r = await sendMail(msg).catch((e) => ({ skipped: true, reason: e.message }));
+  const replyTo = msg.replyTo ?? ((await rolesOf().catch(() => null))?.president || undefined);
+  const r = await sendReviewMail({ ...msg, ...(replyTo ? { replyTo } : {}) }).catch((e) => ({ skipped: true, reason: e.message }));
   return r?.skipped ? { to: msg.to, failed: r.reason } : { to: msg.to, sent: true };
 }
 const real = (c) => !c.sample;
