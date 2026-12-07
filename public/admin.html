@@ -738,6 +738,7 @@
   .sowlist tr.sowedit #sowcard{margin:0;box-shadow:none}
   .sowlist tfoot td{border-top:2px solid var(--edge);font-weight:700}
   .pill.sw-draft{background:var(--sunk);color:var(--ink-mid)} .pill.sw-submitted{background:var(--wait-bg);color:var(--wait)} .pill.sw-approved{background:var(--done-bg);color:var(--done)}
+  .unpaidln{margin:0;padding:8px 20px;font-size:14px;color:var(--ink);border-top:1px solid var(--hair)} .unpaidln b{color:var(--navy)}
   .pill.sw-invoiced{background:#e6ecf7;color:var(--navy)} .pill.sw-paid{background:var(--done);color:#fff} .pill.sw-none{background:none;border:1px dashed var(--edge);color:var(--muted)} .pill.sw-none::before{display:none}
   .sowside{position:sticky;top:96px}   /* below the top bar, which stays on screen */
   .sowsum{background:#fff;border:1px solid var(--edge);border-radius:18px;padding:16px 18px}
@@ -9429,7 +9430,14 @@ function sowsScreen({ events }) {
   const past = (e) => (e.lastDay || e.dayOne) && (e.lastDay || e.dayOne) < today;
   const years = [...new Set(events.map((e) => String(e.dayOne).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort();
   if (SOWS_YEAR !== "all" && !years.includes(SOWS_YEAR)) SOWS_YEAR = "all";
-  const shown = events.filter((e) => (SOWS_SCOPE === "all" || (SOWS_SCOPE === "past" ? past(e) : !past(e))) && (SOWS_YEAR === "all" || String(e.dayOne).startsWith(SOWS_YEAR)));
+  // Not paid (Andrew 7 Dec 2026: "how many RBH invoices are outstanding and which ones without having to go through
+  // each event"): every invoice sent and not yet paid, and every finished event whose invoice hasn't gone.
+  const owed = (e) => e.sow && e.status === "invoiced";
+  const toSend = (e) => e.sow && past(e) && !["invoiced", "paid"].includes(e.status);
+  const inScope = (e) => SOWS_SCOPE === "all" || (SOWS_SCOPE === "unpaid" ? owed(e) || toSend(e) : SOWS_SCOPE === "past" ? past(e) : !past(e));
+  const shown = events.filter((e) => inScope(e) && (SOWS_YEAR === "all" || String(e.dayOne).startsWith(SOWS_YEAR)));
+  const owedN = shown.filter(owed), toSendN = shown.filter(toSend);
+  const unpaidLine = SOWS_SCOPE !== "unpaid" ? "" : `<p class="unpaidln"><b>${owedN.length} invoice${owedN.length === 1 ? "" : "s"} waiting on RBH</b>${owedN.length ? ` · ${usd(r2(owedN.reduce((n, e) => n + (e.actual?.total ?? 0), 0)))}` : ""}${toSendN.length ? ` · <b>${toSendN.length}</b> finished event${toSendN.length === 1 ? "" : "s"} not invoiced yet` : ""}</p>`;
   const withSow = shown.filter((e) => e.sow);
   const status = (e) => (!e.sow ? `<span class="pill sw-none">No SOW yet</span>` : `<span class="pill sw-${esc(e.status)}">${esc((SOW_STATUSES.find(([k]) => k === e.status) ?? [, e.status])[1])}</span>`);
   // "15–16 Nov 2026", "28 Feb – 2 Mar 2027", "24 Nov 2026": short enough for one line (Andrew 29 Oct 2026: "tighten").
@@ -9454,14 +9462,15 @@ function sowsScreen({ events }) {
   ROOT.innerHTML = `<div class="sowsscr">
     <div class="card"><div class="card-head"><div><h2>RBH statements of work</h2>
       <div class="s">Every RBH event's statement of work in one place. Open one to change it here: it's the same SOW as on the event, so a change in either place shows in both. Only you and the VP see this.</div></div></div>
-      <div class="sowtools">${seg("data-sowscope", SOWS_SCOPE, [["upcoming", "Upcoming"], ["past", "Past"], ["all", "All"]])}
+      <div class="sowtools">${seg("data-sowscope", SOWS_SCOPE, [["upcoming", "Upcoming"], ["past", "Past"], ["unpaid", "Not paid"], ["all", "All"]])}
         ${years.length > 1 ? seg("data-sowyear", SOWS_YEAR, [["all", "Every year"], ...years.map((y) => [y, y])]) : ""}<span class="sp"></span>
         ${withSow.length ? `<button class="btn btn-gold" id="sowsall">Print all SOWs (one PDF)</button>` : ""}</div>
+      ${unpaidLine}
       ${shown.length ? `<table class="sowlist"><thead><tr><th>Event</th><th class="dt">Dates</th><th>Status</th><th class="n">SOW total</th><th class="n">Invoice so far</th><th class="n">Profit planned</th></tr></thead>
         ${shown.map(row).join("")}
         <tfoot><tr><td colspan="3">${withSow.length} statement${withSow.length === 1 ? "" : "s"} of work${shown.length > withSow.length ? ` · ${shown.length - withSow.length} event${shown.length - withSow.length === 1 ? "" : "s"} with none yet` : ""}</td>
           <td class="n" id="sowft-total"></td><td class="n" id="sowft-sofar"></td><td class="n pr" id="sowft-profit"></td></tr></tfoot></table>`
-        : `<p class="said" style="padding:16px 20px">No RBH events ${SOWS_SCOPE === "past" ? "in the past" : SOWS_SCOPE === "upcoming" ? "coming up" : "yet"}${SOWS_YEAR !== "all" ? ` in ${esc(SOWS_YEAR)}` : ""}.</p>`}
+        : `<p class="said" style="padding:16px 20px">No RBH events ${SOWS_SCOPE === "unpaid" ? "waiting on payment or an invoice" : SOWS_SCOPE === "past" ? "in the past" : SOWS_SCOPE === "upcoming" ? "coming up" : "yet"}${SOWS_YEAR !== "all" ? ` in ${esc(SOWS_YEAR)}` : ""}.</p>`}
     </div>
     <aside class="sowside"><div class="sowsum" id="sowsum"></div></aside></div>`;
 
@@ -9481,7 +9490,7 @@ function sowsScreen({ events }) {
     const moved = r2(X.profit - E.profit), sign = (n) => (n > 0 ? `+${usd(n)}` : n < 0 ? `−${usd(-n)}` : usd(0));
     const k = (l, v, cls = "") => `<div class="k ${cls}"><span>${l}</span><b>${v}</b></div>`;
     document.getElementById("sowsum").innerHTML = `<h2>All of them together</h2>
-      <div class="s">${esc({ upcoming: "Upcoming", past: "Past", all: "Every RBH event" }[SOWS_SCOPE])}${SOWS_YEAR !== "all" ? `, ${esc(SOWS_YEAR)}` : ""} · ${withSow.length} statement${withSow.length === 1 ? "" : "s"} of work</div>
+      <div class="s">${esc({ upcoming: "Upcoming", past: "Past", unpaid: "Not paid", all: "Every RBH event" }[SOWS_SCOPE])}${SOWS_YEAR !== "all" ? `, ${esc(SOWS_YEAR)}` : ""} · ${withSow.length} statement${withSow.length === 1 ? "" : "s"} of work</div>
       <div class="grp">What RBH is asked for (SOW estimates)</div>
       ${k("Expenses at cost (hotel, AV, dinners, travel…)", usd(E.atCost))}${k("Fixed fees (on-site, pre/post)", usd(E.fixed))}${k("ONGIA service fee (20%)", usd(E.fee))}
       ${k("Before tax", usd(r2(E.subtotal + E.fee)), "big")}${E.deposit ? k("Less deposits", `−${usd(E.deposit)}`) : ""}${k("Tax", usd(E.taxTotal))}${k("Total with tax", usd(E.total), "big")}
