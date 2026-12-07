@@ -738,6 +738,11 @@
   .sowlist tr.sowedit #sowcard{margin:0;box-shadow:none}
   .sowlist tfoot td{border-top:2px solid var(--edge);font-weight:700}
   .pill.sw-draft{background:var(--sunk);color:var(--ink-mid)} .pill.sw-submitted{background:var(--wait-bg);color:var(--wait)} .pill.sw-approved{background:var(--done-bg);color:var(--done)}
+  .swpay{border:1px solid var(--hair);border-radius:12px;padding:6px 12px;margin:0 0 14px;background:var(--paper,#fff)}
+  .swpay .sph{display:flex;align-items:center;gap:10px;min-height:38px} .swpay .sph button{margin-left:auto} .swpay .sph b{color:var(--navy)} .swpay .sph span{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0} .swpay .pd{font-style:normal} @media (max-width:560px){ .swpay .pd{display:none} } .swpay .owe{color:#9a5b00;font-weight:600} .swpay .ok{color:var(--good,#2e7d4f);font-weight:600}
+  .swpay .spr{display:flex;align-items:center;gap:10px;min-height:34px;border-top:1px solid var(--hair);font-size:14px} .swpay .spd{width:56px;color:var(--ink-mid)} .swpay .spn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-mid)}
+  .swpay .spadd{display:flex;gap:6px;padding:8px 0 4px;border-top:1px solid var(--hair);flex-wrap:wrap} .swpay .spadd input{margin:0;min-height:0;padding:6px 8px;width:auto;flex:1 1 110px;min-width:0} .swpay .spadd #sp-note{flex:2 1 160px}
+  .sowlist .owing{display:block;font-size:12.5px;color:#9a5b00}
   .unpaidln{margin:0;padding:8px 20px;font-size:14px;color:var(--ink);border-top:1px solid var(--hair)} .unpaidln b{color:var(--navy)}
   .pill.sw-invoiced{background:#e6ecf7;color:var(--navy)} .pill.sw-paid{background:var(--done);color:#fff} .pill.sw-none{background:none;border:1px dashed var(--edge);color:var(--muted)} .pill.sw-none::before{display:none}
   .sowside{position:sticky;top:96px}   /* below the top bar, which stays on screen */
@@ -9168,6 +9173,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
             <button class="mini gold" id="sw-unlockgo" disabled>Unlock</button> <button class="mini ghost" id="sw-unlockno">Cancel</button></span>`
           : sentOrLater(sow) ? `<span class="shchip warn">Amounts unlocked</span> <button class="mini ghost" id="sw-relock">Lock them again</button>` : ""}</div>
       </div>
+      ${["invoiced", "paid"].includes(sow.status) ? `<div class="swpay" id="sw-pay"></div>` : ""}
       ${changes.length ? `<div class="bad" style="margin:0 0 14px"><b>Changed since you sent it to RBH${sow.sent?.at ? ` on ${esc(fmtDate(sow.sent.at.slice(0, 10)))}` : ""}.</b> RBH's copy does not have these:
         <ul style="margin:6px 0 0;padding-left:18px">${changes.map((c) => `<li>${esc(c.name || "A line")}: ${c.was === null ? "added" : usd(c.was)} → ${c.now === null ? "taken out" : usd(c.now)}${c.what === "amount changed" || c.what === "added" || c.what === "taken out" ? "" : ` (${esc(c.what)})`}</li>`).join("")}</ul>
         <div style="margin-top:6px">Send RBH the new SOW and mark it sent again, or put the amounts back.</div></div>` : ""}
@@ -9304,6 +9310,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
     const q = document.getElementById("rbhq");
     if (q) q.innerHTML = quickInvoice(sow, sowSums(sow, "actual"), profitOf("actual"), dirty);
     const est = sowSums(sow, "estimate"), act = sowSums(sow, "actual"), showAct = afterApproval(sow);
+    payBox(act.total);
     const row = (label, e, a, cls = "") => `<tr class="${cls}"><td>${label}</td><td>${e}</td><td class="act">${a}</td></tr>`;
     $("sw-sums").innerHTML = `<table><thead><tr><th></th><th>Statement of work</th><th class="act">Invoice</th></tr></thead><tbody>
       ${row("Subtotal", usd(est.subtotal), usd(act.subtotal), "bold")}${row("ONGIA service fee (20%)", usd(est.fee), usd(act.fee))}
@@ -9327,6 +9334,33 @@ function wireSow(ev, S, { onSums = null } = {}) {
       const d = a - e;
       tr.querySelector(".v").innerHTML = Math.abs(d) < 0.005 ? `<span style="color:var(--muted)">–</span>` : `<span class="${d > 0 ? "over" : "under"}">${d > 0 ? "+" : "−"}${usd(Math.abs(d))}</span>${e ? `<br><small>${d > 0 ? "+" : "−"}${Math.abs(Math.round(d / e * 1000) / 10)}%</small>` : ""}`;
     });
+  };
+
+  /*
+   * Payments from RBH (Andrew 7 Dec 2026: "add tracking for partial payments"): one line each, the balance at the top.
+   * Saved on their own; paid in full marks it Paid (the server does that).
+   */
+  let payOpen = false;
+  const payBox = (invTotal, force = false) => {
+    const box = $("sw-pay"); if (!box) return;
+    if (!force && document.activeElement?.matches?.("#sw-pay input")) return;   // don't redraw under someone typing
+    const list = sow.payments ?? [], paid = r2(list.reduce((n, p) => n + p.amount, 0)), left = r2(invTotal - paid);
+    const day = (iso) => fmtDate(iso).replace(/^\w+ /, "").replace(/ \d{4}$/, "");
+    box.innerHTML = `<div class="sph"><b>Payments<i class="pd"> from RBH</i></b><span class="${left > 0.005 ? "owe" : "ok"}">${list.length ? `<i class="pd">${usd(paid)} paid · </i>` : ""}${left > 0.005 ? `${usd(left)} owing` : left < -0.005 ? `${usd(-left)} over` : "paid in full"}</span>
+        <button type="button" class="mini" id="sp-toggle">${payOpen ? "Done" : "Add"}</button></div>
+      ${list.map((p) => `<div class="spr"><span class="spd">${esc(day(p.date))}</span><b>${usd(p.amount)}</b><span class="spn">${esc(p.note)}</span>${payOpen ? `<button type="button" class="mini ghost" data-sprm="${esc(p.id)}" title="Take this payment off">✕</button>` : ""}</div>`).join("")}
+      ${payOpen ? `<div class="spadd"><input id="sp-date" type="date" value="${todayIso()}" aria-label="Date received"><input id="sp-amt" class="money" type="text" inputmode="decimal" autocomplete="off" placeholder="${usd(Math.max(0, left))}" aria-label="Amount received"><input id="sp-note" placeholder="Note (optional)" aria-label="Note" maxlength="200"><button type="button" class="mini gold" id="sp-add">Add</button></div>` : ""}`;
+    const put = async (payments, said) => {
+      try { const out = await api(`${q}&payments=1`, { method: "PUT", body: JSON.stringify({ payments }) }); sow.payments = out.sow?.payments ?? payments; toast(said); if (out.sow?.status && out.sow.status !== sow.status) { render(); return; } payOpen = false; payBox(invTotal, true); }
+      catch (x) { toast(x.message); }
+    };
+    $("sp-toggle").onclick = () => { payOpen = !payOpen; payBox(invTotal, true); if (payOpen) $("sp-amt")?.focus(); };
+    if ($("sp-add")) $("sp-add").onclick = () => {
+      const amount = Number(String($("sp-amt").value).replace(/[$,\s]/g, ""));
+      if (!(amount > 0)) { toast("Type the amount RBH paid."); $("sp-amt").focus(); return; }
+      put([...list, { date: $("sp-date").value, amount, note: $("sp-note").value.trim() }], `${usd(amount)} from RBH recorded.`);
+    };
+    box.querySelectorAll("[data-sprm]").forEach((b) => { b.onclick = () => { if (confirm("Take this payment off?")) put(list.filter((p) => p.id !== b.dataset.sprm), "Payment taken off."); }; });
   };
 
   const save = async (quiet) => {
@@ -9373,8 +9407,9 @@ function wireSow(ev, S, { onSums = null } = {}) {
 
   function wire() {
     wireMoney(body);
-    body.oninput = () => { dirty = true; read(); sums(); };
-    body.onchange = () => { dirty = true; read(); sums(); };
+    // The payments box saves on its own button, never with the SOW.
+    body.oninput = (e) => { if (e.target.closest?.("#sw-pay")) return; dirty = true; read(); sums(); };
+    body.onchange = (e) => { if (e.target.closest?.("#sw-pay")) return; dirty = true; read(); sums(); };
     body.querySelectorAll("[data-up]").forEach((b) => { b.onclick = () => { const i = +b.dataset.up; if (i) { read(); [sow.lines[i - 1], sow.lines[i]] = [sow.lines[i], sow.lines[i - 1]]; draw(); dirty = true; auto.kick(true); } }; });
     body.querySelectorAll("[data-down]").forEach((b) => { b.onclick = () => { const i = +b.dataset.down; if (i < sow.lines.length - 1) { read(); [sow.lines[i + 1], sow.lines[i]] = [sow.lines[i], sow.lines[i + 1]]; draw(); dirty = true; auto.kick(true); } }; });
     body.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = () => { read(); sow.lines.splice(+b.dataset.rm, 1); draw(); dirty = true; auto.kick(true); }; });
@@ -9408,7 +9443,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
     $("sw-file-sow").onclick = file("sow"); $("sw-file-inv").onclick = file("invoice");
   }
   // Saves as you go (Andrew 29 Oct 2026); the status, PDFs and filing still save first, then redraw, as before.
-  const auto = autosave(body, () => $("sw-save"), () => save(true), { skip: "#sw-word, #sw-prov, #sw-status" });
+  const auto = autosave(body, () => $("sw-save"), () => save(true), { skip: "#sw-word, #sw-prov, #sw-status, #sw-pay" });
   draw();
 }
 
@@ -9437,7 +9472,8 @@ function sowsScreen({ events }) {
   const inScope = (e) => SOWS_SCOPE === "all" || (SOWS_SCOPE === "unpaid" ? owed(e) || toSend(e) : SOWS_SCOPE === "past" ? past(e) : !past(e));
   const shown = events.filter((e) => inScope(e) && (SOWS_YEAR === "all" || String(e.dayOne).startsWith(SOWS_YEAR)));
   const owedN = shown.filter(owed), toSendN = shown.filter(toSend);
-  const unpaidLine = SOWS_SCOPE !== "unpaid" ? "" : `<p class="unpaidln"><b>${owedN.length} invoice${owedN.length === 1 ? "" : "s"} waiting on RBH</b>${owedN.length ? ` · ${usd(r2(owedN.reduce((n, e) => n + (e.actual?.total ?? 0), 0)))}` : ""}${toSendN.length ? ` · <b>${toSendN.length}</b> finished event${toSendN.length === 1 ? "" : "s"} not invoiced yet` : ""}</p>`;
+  const owing = (e) => e.payments?.balance ?? e.actual?.total ?? 0;
+  const unpaidLine = SOWS_SCOPE !== "unpaid" ? "" : `<p class="unpaidln"><b>${owedN.length} invoice${owedN.length === 1 ? "" : "s"} waiting on RBH</b>${owedN.length ? ` · ${usd(r2(owedN.reduce((n, e) => n + owing(e), 0)))} owing` : ""}${toSendN.length ? ` · <b>${toSendN.length}</b> finished event${toSendN.length === 1 ? "" : "s"} not invoiced yet` : ""}</p>`;
   const withSow = shown.filter((e) => e.sow);
   const status = (e) => (!e.sow ? `<span class="pill sw-none">No SOW yet</span>` : `<span class="pill sw-${esc(e.status)}">${esc((SOW_STATUSES.find(([k]) => k === e.status) ?? [, e.status])[1])}</span>`);
   // "15–16 Nov 2026", "28 Feb – 2 Mar 2027", "24 Nov 2026": short enough for one line (Andrew 29 Oct 2026: "tighten").
@@ -9450,7 +9486,7 @@ function sowsScreen({ events }) {
   const soFar = (e) => (e.sow && (e.invoiced || e.hasActuals) ? usd(e.actual.total) : "–");
   // Each event a block of its own: the figures on one line, its buttons along the bottom right.
   const row = (e) => `<tbody class="sowev" data-sowrow="${esc(e.id)}"><tr class="sowrow${view.open === e.id ? " open" : ""}">
-      <td class="t"><b>${esc(e.title)}</b><span>${esc(e.city)}${e.number ? ` · ${esc(e.number)}` : ""}</span><span class="sm">${range(e)}</span>${e.sow && !e.estimate.fixed ? `<span class="unfilled">Not filled in yet: no fixed fees</span>` : ""}</td>
+      <td class="t"><b>${esc(e.title)}</b><span>${esc(e.city)}${e.number ? ` · ${esc(e.number)}` : ""}</span><span class="sm">${range(e)}</span>${e.status === "invoiced" && e.payments?.count ? `<span class="owing">${usd(e.payments.paid)} paid · ${usd(e.payments.balance)} owing</span>` : ""}${e.sow && !e.estimate.fixed ? `<span class="unfilled">Not filled in yet: no fixed fees</span>` : ""}</td>
       <td class="dt">${range(e)}</td><td>${status(e)}</td>
       <td class="n" data-l="SOW" data-k="total">${e.sow ? usd(e.estimate.total) : "–"}</td>
       <td class="n" data-l="Invoice so far" data-k="sofar">${soFar(e)}</td>

@@ -9,7 +9,7 @@ import { anthropicKey } from "./lib/contract.mjs";
 import { RECEIPTS_FOLDER } from "./lib/graph.mjs";
 import { withReceipts } from "./lib/receipts.mjs";
 import { stipendsByEvent } from "./lib/sowexpense.mjs";
-import { STANDARD_LINES, TEMPLATES, defaultPrefix, STATUSES, PROVINCES, provinceTaxes, guessProvince, cleanLines, cleanTaxes, cleanPrefix, invoiceNumber, totals, stampStatus, isLocked, increase, money, sentCopy, changesSinceSent, cleanInternal, internalOf, STANDARD_INTERNAL, profit, matchStipends, cleanStipendRows } from "./lib/sow.mjs";
+import { STANDARD_LINES, TEMPLATES, defaultPrefix, STATUSES, PROVINCES, provinceTaxes, guessProvince, cleanLines, cleanTaxes, cleanPrefix, invoiceNumber, totals, stampStatus, isLocked, increase, money, sentCopy, changesSinceSent, cleanInternal, internalOf, STANDARD_INTERNAL, profit, matchStipends, cleanStipendRows, cleanPayments, paymentsOf } from "./lib/sow.mjs";
 import { buildSowPdf, buildSowsPdf } from "./lib/sowpdf.mjs";
 import { fileEventDocument, SOW_FOLDER } from "./lib/graph.mjs";
 
@@ -21,6 +21,7 @@ import { fileEventDocument, SOW_FOLDER } from "./lib/graph.mjs";
  *   POST /api/sow?event=…&create=1             start one ({ from: "standard" | <event id> })
  *   PUT  /api/sow?event=…                      save it ({ program, lines, taxes, taxBase, deposit, invoiceDate, dueDate, increaseReason })
  *   PUT  /api/sow?event=…&status=<status>      move it along: draft, submitted, approved, invoiced, paid
+ *   PUT  /api/sow?event=…&payments=1           RBH's payments against the invoice ({ payments: [{ id?, date, amount, note }] })
  *   PUT  /api/sow?event=…&unlock=1|0           let the estimates be edited again after approval (noted), or lock them
  *   GET  /api/sow?event=…&doc=sow|invoice      the PDF
  *   POST /api/sow?event=…&file=sow|invoice     put a copy in the event's "SOW and Invoice" folder on SharePoint
@@ -99,7 +100,7 @@ async function everyOne() {
     const figures = (which) => { const t = totals(sow, which), p = profit(sow, which);
       return { atCost: money(t.subtotal - p.fixed), fixed: p.fixed, subtotal: t.subtotal, fee: t.fee, deposit: t.deposit, taxTotal: t.taxTotal, total: t.total, internal: p.internal, profit: p.profit }; };
     return { ...base, sow: true, number: sow.invoice?.number ?? "", status: sow.status, statusAt: sow.statusAt ?? {},
-      invoiced: ["invoiced", "paid"].includes(sow.status), paid: sow.status === "paid", hasActuals: (sow.lines ?? []).some((l) => (l.actual ?? null) !== null || (l.receiptsTotal ?? 0) > 0) || (sow.receiptsOther ?? 0) > 0,
+      invoiced: ["invoiced", "paid"].includes(sow.status), paid: sow.status === "paid", payments: paymentsOf(sow, totals(sow, "actual").total), hasActuals: (sow.lines ?? []).some((l) => (l.actual ?? null) !== null || (l.receiptsTotal ?? 0) > 0) || (sow.receiptsOther ?? 0) > 0,
       estimate: figures("estimate"), actual: figures("actual") };
   }));
   return rows.sort((a, b) => String(a.dayOne).localeCompare(String(b.dayOne)) || a.title.localeCompare(b.title));
@@ -193,6 +194,23 @@ export default async (req) => {
     if (s === "submitted") { next.unlocked = false; next.sent = sentCopy(next); }
     if (s === "approved") next.unlocked = false;
     note(next, name, `Marked ${s}`);
+    await putSow(id, next);
+    return json(await view(event, next));
+  }
+
+  if (req.method === "PUT" && q("payments")) {
+    // Only once the invoice has gone: a payment is against the final invoice.
+    if (!["invoiced", "paid"].includes(sow.status)) return fail("Mark it Invoiced first, then record RBH's payments.", 409);
+    const c = cleanPayments((await req.json().catch(() => ({})))?.payments);
+    if (c.error) return fail(c.error);
+    const next = { ...sow, payments: c.payments };
+    const had = (sow.payments ?? []).length, now = c.payments.length;
+    note(next, name, now > had ? `Recorded a payment from RBH (${now} in all)` : now < had ? "Took a payment off" : "Changed a payment");
+    // Paid in full: marked Paid by itself; a payment taken off that leaves a balance puts it back to Invoiced.
+    const rec = await getReceipts(id);
+    const P = paymentsOf(next, totals(withReceipts(next, rec.items, rec.hotelBills), "actual").total);
+    if (next.status === "invoiced" && now && P.balance === 0) { stampStatus(next, "paid"); note(next, name, "Marked paid: RBH's payments cover the invoice"); }
+    else if (next.status === "paid" && now && P.balance > 0) { stampStatus(next, "invoiced"); note(next, name, "Back to Invoiced: a balance is still owing"); }
     await putSow(id, next);
     return json(await view(event, next));
   }
