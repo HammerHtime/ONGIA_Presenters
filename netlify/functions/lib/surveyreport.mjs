@@ -26,6 +26,7 @@ const W = 612, H = 792, M = 44, BODY = W - M * 2;
 
 const dates = (e) => (e.dayOne ? (e.lastDay && e.lastDay !== e.dayOne ? `${formatDate(e.dayOne)} to ${formatDate(e.lastDay)}` : formatDate(e.dayOne)) : "");
 const out5 = (v) => (v === null || v === undefined ? "–" : `${v.toFixed(1)}/5`);
+const pctOf = (n, of) => (of ? Math.round((n / of) * 100) : 0);
 
 /** The summary report, with charts. Resolves to a Buffer. */
 /** The same answer written the same way counted once, most asked for first. */
@@ -70,13 +71,14 @@ export async function surveySummaryPdf(event, R, analysis = null) {
   y = 140;
 
   // The headline tiles.
+  // Percentages, not head counts (Andrew 7 Dec 2026: "Take out the number of answers … I want percentages everywhere
+  // and not numbers"). Scores out of 5 and the recommend score stay as they are.
   const tiles = [
     ["Overall quality", out5(R.headline.avg), `${R.headline.top2}% rated 4 or 5`],
-    ["Answers", String(R.responses), `from ${R.respondents} ${R.respondents === 1 ? "person" : "people"}`],
-    ["Recommend score", R.overall.nps.score === null ? "–" : `${R.overall.nps.score > 0 ? "+" : ""}${R.overall.nps.score}`, `would recommend ONGIA (${R.overall.nps.n})`],
-    ["Pace about right", R.overall.pace.n ? `${R.overall.pace.aboutRightPct}%` : "–", `${R.overall.pace.n} answers`],
+    ["Recommend score", R.overall.nps.score === null ? "–" : `${R.overall.nps.score > 0 ? "+" : ""}${R.overall.nps.score}`, "would recommend ONGIA"],
+    ["Pace about right", R.overall.pace.n ? `${R.overall.pace.aboutRightPct}%` : "–", "said the pace was about right"],
   ];
-  const tw = (BODY - 30) / 4;
+  const tw = (BODY - 10 * (tiles.length - 1)) / tiles.length;
   tiles.forEach(([a, b, c], i) => {
     const x = M + i * (tw + 10);
     doc.roundedRect(x, y, tw, 76, 8).fill(PALE);
@@ -101,43 +103,45 @@ export async function surveySummaryPdf(event, R, analysis = null) {
   for (const d of days) {
     if (d) para(formatDate(d), { bold: true, color: NAVY, size: 10 });
     for (const s of R.sessions.filter((x) => x.day === d)) {
-      bar(`${s.title || "Untitled session"} — ${s.presenters.join(", ")}`, s.avg ?? 0, 5, s.n ? `${out5(s.avg)} · ${s.n}` : "no answers");
-      if (s.n) para(`${s.top2}% rated 4 or 5 · ${s.rebook.yesPct}% would book again (${s.rebook.yes} yes, ${s.rebook.maybe} maybe, ${s.rebook.no} no)${s.skipped ? ` · ${s.skipped} weren't there` : ""}`, { size: 8.5, color: MUTED, indent: 0 });
+      bar(`${s.title || "Untitled session"} — ${s.presenters.join(", ")}`, s.avg ?? 0, 5, s.n ? out5(s.avg) : "no answers");
+      const rb = s.rebook.yes + s.rebook.maybe + s.rebook.no;
+      if (s.n) para(`${s.top2}% rated 4 or 5 · ${s.rebook.yesPct}% would book again${rb ? `, ${pctOf(s.rebook.maybe, rb)}% maybe, ${pctOf(s.rebook.no, rb)}% no` : ""}${s.skipped ? ` · ${pctOf(s.skipped, s.n + s.skipped)}% weren't there` : ""}`, { size: 8.5, color: MUTED, indent: 0 });
     }
   }
 
   heading("The event overall");
   for (const q of OVERALL.filter((x) => x.kind === "stars")) {
     const s = R.overall[q.id];
-    bar(q.en, s?.avg ?? 0, 5, s?.n ? `${out5(s.avg)} · ${s.n}` : "–", { color: GOLD });
+    bar(q.en, s?.avg ?? 0, 5, s?.n ? out5(s.avg) : "–", { color: GOLD });
   }
   for (const id of ["pace", "length"]) {
     const s = R.overall[id], opts = OVERALL.find((x) => x.id === id).options.en;
-    para(`${OVERALL.find((x) => x.id === id).en} ${opts.map((o, i) => `${o} ${s.pcts[i]}%`).join(" · ")} (${s.n} answers)`, { size: 9.5 });
+    para(`${OVERALL.find((x) => x.id === id).en} ${opts.map((o, i) => `${o} ${s.pcts[i]}%`).join(" · ")}`, { size: 9.5 });
   }
   const nps = R.overall.nps;
-  if (nps.n) para(`Recommend ONGIA to a colleague: ${nps.promoters} would (9–10), ${nps.passives} might (7–8), ${nps.detractors} would not (0–6). Score ${nps.score > 0 ? "+" : ""}${nps.score}, from -100 to +100.`, { size: 9.5 });
-  if (R.overall.present) para(`${R.overall.present} ${R.overall.present === 1 ? "person would" : "people would"} like to present at a future event. Their details are in the separate download.`, { size: 9.5 });
+  if (nps.n) para(`Recommend ONGIA to a colleague: ${pctOf(nps.promoters, nps.n)}% would (9–10), ${pctOf(nps.passives, nps.n)}% might (7–8), ${pctOf(nps.detractors, nps.n)}% would not (0–6). Score ${nps.score > 0 ? "+" : ""}${nps.score}, from -100 to +100.`, { size: 9.5 });
+  if (R.overall.present) para(`${pctOf(R.overall.present, R.respondents)}% would like to present at a future event. Their details are in the separate download.`, { size: 9.5 });
 
   // Who came, from the registrations: how many agencies, in which sectors, and which.
   const T = R.trained;
   if (T) {
     heading("Agencies trained");
     para(`${T.people} registered attendees came from ${T.count} different agencies.${T.unplaced ? ` ${T.unplaced} of those names are not yet matched to the agency list (People tab, Who's coming, Agencies), so a few may be the same agency spelled two ways.` : ""}`, { size: 9.5 });
-    for (const x of T.sectors) bar(SECTOR_NAMES[x.key], x.count, T.sectors[0].count, `${x.count}`);
-    para("Agencies, with how many registered", { bold: true, color: NAVY });
-    for (const a of T.agencies) para(`${a.name}: ${a.count}`, { size: 9.5, indent: 8 });
+    const sectN = T.sectors.reduce((a, x) => a + x.count, 0);
+    for (const x of T.sectors) bar(SECTOR_NAMES[x.key], x.count, T.sectors[0].count, `${pctOf(x.count, sectN)}%`);
+    para("Agencies, with their share of those registered", { bold: true, color: NAVY });
+    for (const a of T.agencies) para(`${a.name}: ${pctOf(a.count, T.people)}%`, { size: 9.5, indent: 8 });
   }
 
   heading("Who answered");
-  if (R.provinces.length) { para("Province or territory", { bold: true, color: NAVY }); for (const p of R.provinces) bar(p.name, p.pct, 100, `${p.pct}% · ${p.count}`); }
-  if (R.years.some((x) => x.count)) { para("Years of service", { bold: true, color: NAVY }); for (const p of R.years) bar(p.label, p.pct, 100, `${p.pct}% · ${p.count}`, { color: GOLD }); }
+  if (R.provinces.length) { para("Province or territory", { bold: true, color: NAVY }); for (const p of R.provinces) bar(p.name, p.pct, 100, `${p.pct}%`); }
+  if (R.years.some((x) => x.count)) { para("Years of service", { bold: true, color: NAVY }); for (const p of R.years) bar(p.label, p.pct, 100, `${p.pct}%`, { color: GOLD }); }
   if (R.agencies.length) {
     para("Agencies", { bold: true, color: NAVY });
-    for (const a of R.agencies) para(`${a.agency}: ${a.count}${Object.keys(a.provinces).length > 1 ? ` (${Object.entries(a.provinces).sort((x, z) => z[1] - x[1]).map(([c, n]) => `${c} ${n}`).join(", ")})` : ""}`, { size: 9.5, indent: 8 });
+    for (const a of R.agencies) para(`${a.agency}: ${pctOf(a.count, R.respondents)}%${Object.keys(a.provinces).length > 1 ? ` (${Object.entries(a.provinces).sort((x, z) => z[1] - x[1]).map(([c]) => c).join(", ")})` : ""}`, { size: 9.5, indent: 8 });
   }
-  if (R.overall.where.length) para(`Where they'd like a future event: ${R.overall.where.map((w) => `${w.name} ${w.count}`).join(", ")}.`, { size: 9.5 });
-  if (R.overall.topics.length) { para("Topics they'd like next time", { bold: true, color: NAVY }); for (const [t, n] of tally(R.overall.topics)) para(`•  ${t}${n > 1 ? ` (${n})` : ""}`, { size: 9.5, indent: 8 }); }
+  if (R.overall.where.length) para(`Where they'd like a future event: ${R.overall.where.map((w) => `${w.name} ${pctOf(w.count, R.overall.where.reduce((a, x) => a + x.count, 0))}%`).join(", ")}.`, { size: 9.5 });
+  if (R.overall.topics.length) { para("Topics they'd like next time", { bold: true, color: NAVY }); for (const [t, n] of tally(R.overall.topics)) para(`•  ${t}`, { size: 9.5, indent: 8 }); }
 
   if (R.comments.length) {
     heading("Comments");
