@@ -4229,6 +4229,9 @@ function eventScreen(data) {
 
   const today = todayIso();
   const daysTo = (iso) => Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
+  // Once the event's last day has passed, its presenter deadlines are history, not work: nothing on the page says
+  // "past due" for them (Andrew 7 Dec 2026, Victoria a fortnight after it ended). Every event, not one.
+  const evOver = (ev.lastDay || ev.dayOne || "9999") < today;
   const short = (iso) => (iso ? fmtDate(iso.slice(0, 10)).replace(/^\w+ /, "").replace(new RegExp(` ${today.slice(0, 4)}$`), "") : "");
 
   // The reminder cadence, mirrored from netlify/functions/lib/reminders.mjs so a
@@ -4516,7 +4519,7 @@ function eventScreen(data) {
   const stillOut = (label) => label.startsWith("Agreements")
     ? presenters.filter((p) => p.status !== "submitted" && p.status !== "approved" && p.status !== "arranged").length
     : label.startsWith("Draft") ? presenters.length - draftGot : presenters.length - finalGot;
-  const overdue = nextDl.filter((x) => x.d < 0 && x.l !== "Training starts" && stillOut(x.l) > 0)
+  const overdue = evOver ? [] : nextDl.filter((x) => x.d < 0 && x.l !== "Training starts" && stillOut(x.l) > 0)
     .map((x) => ({ ...x, out: stillOut(x.l) }));
   // When something is late, the bold line says so. It used to announce the next
   // future deadline while a red box two lines down said the last one was missed.
@@ -4666,7 +4669,7 @@ function eventScreen(data) {
     ...(ev.kind === "rbh" && sow ? [{ done: !!sow.sow, what: sow.sow ? "Statement of work started" : "Start the statement of work", btn: `<button class="mini" data-gotab="money">Start it</button>` }] : []),
   ];
   const readyOpen = readyItems.filter((x) => !x.done).length;
-  const isOver = (ev.lastDay || ev.dayOne || "9999") < today;
+  const isOver = evOver;
   const readyCard = readyHidden || isOver || !readyOpen ? "" : `<div class="card readycard" id="readycard"><div class="card-head"><div><h2>Getting ready</h2>
       <div class="s">${readyItems.length - readyOpen} of ${readyItems.length} done</div></div>
       <div class="cardacts"><button class="mini ghost" id="readyhide">Hide this</button></div></div>
@@ -4689,9 +4692,9 @@ function eventScreen(data) {
   const reviewN = count("review");
   const dueA = ev.noDeadlines ? null : ev.deadlines?.agreement;
   const outA = presenters.filter((p) => p.status !== "submitted" && p.status !== "approved" && p.status !== "arranged").length;
-  const lateA = !!dueA && daysTo(dueA) < 0 && outA > 0;
+  const lateA = !evOver && !!dueA && daysTo(dueA) < 0 && outA > 0;
   const dueF = ev.deadlines?.final;
-  const lateF = !!dueF && daysTo(dueF) < 0 && finalGot < presenters.length;
+  const lateF = !evOver && !!dueF && daysTo(dueF) < 0 && finalGot < presenters.length;
   const pct = (n) => (c.total ? Math.round((n / c.total) * 100) : 0);
   const masterN = conf.filter((r) => r.billing === "ONGIA").length;
   const roomWait = (rooming?.rows ?? []).filter((r) => !r.confirmed).length;
@@ -4726,10 +4729,10 @@ function eventScreen(data) {
   }
   const tiles = [
     tile(lateA ? "behind" : reviewN || (outA && soonDays(dueA, 7)) ? "attn" : "", `${signedN} <small>/ ${c.total}</small>`, "Agreements signed",
-      [reviewN ? `${reviewN} to review` : "", lateA ? "due date passed" : dueA ? `due ${esc(short(dueA))}` : ""].filter(Boolean).join(" · ") || (c.total ? "all in" : "No presenters yet"),
+      [reviewN ? `${reviewN} to review` : "", lateA ? "due date passed" : dueA && !evOver ? `due ${esc(short(dueA))}` : ""].filter(Boolean).join(" · ") || (c.total ? "all in" : "No presenters yet"),
       meter(signedN, reviewN), `people|presenters|${count("review") + count("uninvited") + count("failed") || sendFailed.length ? "needs" : outA ? "waiting" : "all"}`),
     tile(lateF ? "behind" : finalGot < presenters.length && soonDays(dueF, 14) ? "attn" : "", `${finalGot} <small>/ ${c.total}</small>`, "Final materials",
-      [`${plural(draftGot, "draft")} in`, dueF ? (lateF ? "finals overdue" : `finals due ${esc(short(dueF))}`) : ""].filter(Boolean).join(" · "),
+      [`${plural(draftGot, "draft")} in`, dueF && !evOver ? (lateF ? "finals overdue" : `finals due ${esc(short(dueF))}`) : ""].filter(Boolean).join(" · "),
       meter(finalGot, Math.max(0, draftGot - finalGot)), `people|presenters|${presenters.length - finalGot ? "materials" : "all"}`),
     tile(roomWait ? "attn" : "", conf.length ? `${conf.length} <small>${conf.length === 1 ? "room" : "rooms"}</small> · ${nightsN} <small>${nightsN === 1 ? "night" : "nights"}</small>` : `0 <small>rooms</small>`, "Hotel",
       conf.length || roomWait ? [`${masterN} on the master block`, roomWait ? `${roomWait} waiting` : ""].filter(Boolean).join(" · ") : ev.hotel?.name ? esc(ev.hotel.name) : "No hotel set yet", "",
