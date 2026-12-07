@@ -271,15 +271,16 @@ export async function surveyPresentersPdf(event, R, analysis = null, { only = ""
     const about = (event.survey?.sessions ?? []).find((x) => x.id === s.id)?.about;
     if (about) { doc.font("Helvetica-Oblique").fontSize(10).fillColor(MUTED).text(about, M, y, { width: BODY }); y = doc.y + 2; }
     y += 10;
-    if (!s.n) { para(s.skipped ? `No ratings yet. ${s.skipped} said they weren't there.` : "No ratings yet.", { color: MUTED }); continue; }
-    // The headline tiles.
+    if (!s.n) { para(s.skipped ? "No ratings yet. Those who answered said they weren't there." : "No ratings yet.", { color: MUTED }); continue; }
+    // The headline tiles: percentages, not head counts (Andrew 7 Dec 2026: "6 people is not a lot. But 86% of people
+    // said … is important").
+    const rb = s.rebook.yes + s.rebook.maybe + s.rebook.no;
     const tiles = [
       ["Overall", out5(s.avg), `average of the ${QS.length} questions`],
       ["Rated 4 or 5", `${s.top2}%`, "of all their star ratings"],
-      ["Would recommend", `${s.rebook.yesPct}%`, `${s.rebook.yes} yes · ${s.rebook.maybe} maybe · ${s.rebook.no} no`],
-      ["Rated by", String(s.n), `${s.n === 1 ? "person" : "people"}${s.skipped ? ` · ${s.skipped} weren't there` : ""}`],
+      ["Would recommend", `${s.rebook.yesPct}%`, rb ? `${pctOf(s.rebook.maybe, rb)}% maybe · ${pctOf(s.rebook.no, rb)}% no` : ""],
     ];
-    const tw = (BODY - 30) / 4;
+    const tw = (BODY - 10 * (tiles.length - 1)) / tiles.length;
     tiles.forEach(([a, b, c], i) => {
       const x = M + i * (tw + 10);
       doc.roundedRect(x, y, tw, 70, 8).fill(PALE);
@@ -297,12 +298,12 @@ export async function surveyPresentersPdf(event, R, analysis = null, { only = ""
       doc.roundedRect(M + labelW, y + 2, bw, 10, 3).fill(LINE);
       if (st.avg) doc.roundedRect(M + labelW, y + 2, Math.max(4, (bw * st.avg) / 5), 10, 3).fill(st.avg < 3.5 ? RED : NAVY);
       doc.font("Helvetica-Bold").fontSize(9.5).fillColor(NAVY).text(`${out5(st.avg)}  ·  ${st.top2}% 4–5`, M + labelW + bw + 8, y + 1, { width: 142 });
-      doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(`${[5, 4, 3, 2, 1].map((k) => `${STARS.en[k - 1]} ${st.dist[k - 1]}`).join("  ·  ")}${st.na ? `  ·  N/A ${st.na}` : ""}`, M + labelW, y + 15, { width: bw + 150 });
+      doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(`${[5, 4, 3, 2, 1].map((k) => `${STARS.en[k - 1]} ${pctOf(st.dist[k - 1], st.dist.reduce((a, b) => a + b, 0))}%`).join("  ·  ")}`, M + labelW, y + 15, { width: bw + 150 });
       y += 30;
     }
     const note = (analysis?.presenters ?? []).find((p) => s.title && String(p.session).toLowerCase().includes(String(s.title).toLowerCase().slice(0, 24)));
     if (note) { heading("Claude's note"); para(note.note); }
-    heading(`Comments (${s.comments.length})`);
+    heading("Comments");
     if (!s.comments.length) para("No comments on this session.", { color: MUTED });
     // Critical ones in red, mixed in orange, so they stand out (Andrew 17 Nov 2026), from Claude's sorting of the comments.
     const tone = (c) => TONES[squash(c)] ?? "";
