@@ -293,3 +293,26 @@ export function changesSinceSent(sow) {
   for (const n of sow.lines) if (!then.has(n.id)) out.push({ name: n.name, was: null, now: n.estimate, what: "added" });
   return out;
 }
+
+/**
+ * RBH's payments against the final invoice (Andrew 7 Dec 2026: "May ITP was invoiced and they are still paying … add
+ * tracking for partial payments"). Each one a date, an amount and an optional note; the balance is the invoice total less
+ * what has come in. Up to 60, newest last.
+ */
+export const MAX_PAYMENTS = 60;
+export function cleanPayments(list) {
+  const out = [];
+  for (const p of Array.isArray(list) ? list.slice(0, MAX_PAYMENTS) : []) {
+    const amount = money(Number(String(p?.amount ?? "").replace(/[$,\s]/g, "")));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p?.date ?? "")) ? p.date : "";
+    if (!(amount > 0) || !date) return { error: "Each payment needs a date and an amount over $0." };
+    const id = /^p[a-z0-9]{4,12}$/.test(String(p?.id ?? "")) ? p.id : `p${Math.random().toString(36).slice(2, 10)}`;
+    out.push({ id, date, amount, note: String(p?.note ?? "").trim().slice(0, 200) });
+  }
+  return { payments: out.sort((a, b) => a.date.localeCompare(b.date)) };
+}
+/** What RBH has paid and what is left, against the invoice total (the "actual" total, tax in). */
+export function paymentsOf(sow, invoiceTotal) {
+  const paid = money((sow?.payments ?? []).reduce((n, p) => n + (p.amount || 0), 0));
+  return { paid, balance: money(Math.max(0, invoiceTotal - paid)), over: money(Math.max(0, paid - invoiceTotal)), count: (sow?.payments ?? []).length };
+}
