@@ -22,7 +22,8 @@
   .refs .refrow .refn{flex:0 0 18px;font-size:13px;font-weight:700;color:var(--muted);text-align:right}
   .refs .refx{flex:0 0 28px;height:36px;padding:0;border:0;background:none;color:var(--muted);font-size:20px;cursor:pointer;border-radius:8px} .refs .refx:hover{background:var(--sunk, #f1f1ee)}
   .refs .refadd{border:0;background:none;padding:2px 0;font:inherit;font-size:14px;font-weight:600;color:var(--navy, #1c2b4a);cursor:pointer}
-  .refs .refhint{font-size:13px;color:var(--muted);margin:0 0 6px}
+  .refs .refsaved{margin:0 0 6px;font-size:13.5px;color:var(--ink,#222);font-weight:600}
+  .refhint{font-size:13px;color:var(--muted);margin:0 0 6px}
   :root{
     color-scheme:light;
     --paper:#f2efe8; --card:#fafaf7; --sunk:#edeae2;
@@ -772,7 +773,7 @@ function tile(c, name, sub, pill = "") {
   return `<button type="button" class="tile${VIEW.sel === c.id ? " on" : ""}" data-open="${esc(c.id)}"><span class="tw">${esc(name)}${c.test ? ' <span class="pill test">Test</span>' : c.trial ? ' <span class="pill test">Board test</span>' : ""}</span><span class="ta">${c.card ? money(c.cardTotal ?? 0) : c.total === null || c.total === undefined ? "" : money(c.total)}</span>
     <span class="ts">${esc(sub)}</span>${pill ? `<span class="pill ${PILL[c.status] ?? "mu"}">${esc(pill)}</span>` : "<span></span>"}</button>`;
 }
-const sentWords = (c) => (c.status === "approved" ? `Approved ${shortDay(c.approvedAt)} · waiting for the e-transfer` : `Sent ${shortDay(c.sentAt)} · waiting for approval`);
+const sentWords = (c) => (c.status === "approved" ? (c.sendingN ? `Approved · ${c.sendingN} e-transfer${c.sendingN === 1 ? "" : "s"} sent, more to come` : `Approved ${shortDay(c.approvedAt)} · waiting for the e-transfer`) : `Sent ${shortDay(c.sentAt)} · waiting for approval`);
 const paidWords = (c) => [`Paid ${shortDay(c.paidOn)}`, "e-transfer", countsOf(c.sums)].filter(Boolean).join(" · ");
 /* My claims sent and not yet paid: on My claim, under the one being built (paid ones are on Paid claims). */
 function sentList() {
@@ -1369,10 +1370,13 @@ function refBox(i, n, practice, t = {}) {
     + (many ? (i ? `<button type="button" class="refx" aria-label="Remove e-transfer ${i + 1}">×</button>` : `<span class="refx" aria-hidden="true"></span>`) : "") + `</div>`;
 }
 function refBoxes(c) {
-  const n = Math.max(1, Math.ceil((c.sums?.total ?? 0) / ETRANSFER_LIMIT)), practice = !!(c.payer?.practice || c.trial);
+  // The ones already sent and saved come back filled in (Andrew 8 Dec 2026: six e-transfers over six days).
+  const had = c.sending ?? [];
+  const n = Math.max(1, Math.ceil((c.sums?.total ?? 0) / ETRANSFER_LIMIT), had.length), practice = !!(c.payer?.practice || c.trial);
   return `<div class="field refs" id="refs" data-practice="${practice ? 1 : ""}"><label for="ref">E-transfer transaction number${n > 1 ? "s" : ""}</label>
     <p class="refhint"${n > 1 ? "" : " hidden"}>${n > 1 && (c.sums?.total ?? 0) > ETRANSFER_LIMIT ? `Over $10,000: ${n} e-transfers. ` : ""}A number and the date sent for each.</p>
-    <div class="refbox">${Array.from({ length: n }, (_, i) => refBox(i, n, practice)).join("")}</div>
+    ${had.length ? `<p class="refsaved">${had.length} saved so far. Add the next as you send it, then Confirm payment when the last one is in.</p>` : ""}
+    <div class="refbox">${Array.from({ length: n }, (_, i) => refBox(i, n, practice, had[i] ?? {})).join("")}</div>
     <button type="button" class="refadd" id="refadd">+ Add another e-transfer</button></div>`;
 }
 /** What's on the form: [{ ref, date }], one per e-transfer typed. With one, the date is the Date sent field's. */
@@ -1393,6 +1397,7 @@ function wireRefs() {
     // One e-transfer keeps the Date sent field below; several carry their own dates, so it goes.
     const pd = $("paydate")?.closest(".field"); if (pd) pd.hidden = many;
     $("refadd").hidden = v.length >= 10;
+    if ($("savebtn")) $("savebtn").hidden = !many;
     box.querySelectorAll(".refx").forEach((b, k) => { if (b.tagName === "BUTTON") b.onclick = () => { const w = rows(); w.splice(k, 1); redraw(w); }; });
   };
   $("refadd").onclick = () => { const v = rows(); v.push({ ref: "", date: todayHere() }); redraw(v); box.querySelectorAll(".refnum")[v.length - 1].focus(); };
@@ -1448,8 +1453,10 @@ function viewScreen(target = ROOT) {
       <div class="note" style="margin:0 0 10px">${c.payee ? `To <b>${esc(c.payee.name)}</b>${c.payee.kind === "other" ? "" : ", the presenter"} (${esc(c.payee.email)}). Not to ${esc(c.owner?.name)}, who sent it.` : `To ${esc(c.owner?.name)}${c.owner?.email ? ` (${esc(c.owner.email)})` : ""}`}</div>
       ${c.payer.practice || c.trial ? `<div class="say mu" style="margin:0 0 10px">${c.trial ? "Board test: don't send any money." : "Practice: nothing is sent."} Type any transaction number, like TEST123, and it locks as a paid claim does.</div>` : ""}
       ${refBoxes(c)}
-      <div class="field"><label for="paydate">Date sent</label><input id="paydate" type="date" value="${todayHere()}" max="${todayHere()}"></div>
-      <button class="btn gold" id="paybtn" type="button">Confirm payment</button>
+      <div class="field"><label for="paydate">Date sent</label><input id="paydate" type="date" value="${esc(c.sending?.length === 1 ? c.sending[0].date : todayHere())}" max="${todayHere()}"></div>
+      <button class="btn gold" id="paybtn" type="button">Confirm payment, all sent</button>
+      <button class="btn ghost" id="savebtn" type="button" style="margin-top:8px">Save, more to send</button>
+      <p class="tiny center" style="margin-top:6px">Save keeps the numbers and leaves it open. Confirm payment locks it.</p>
       ${c.payer.for ? `<p class="tiny center" style="margin-top:6px">You're standing in for the ${esc(c.payer.for)}.</p>` : ""}</div>
     <div class="lock">${ICON_LOCK}<div><b>Locked when paid.</b> Only the President or the VP can unlock it, with a reason.</div></div>`;
   else if (c.status === "approved") h += `<div class="card"><div class="k">Next</div><div class="note">${esc(c.payer.name)} sends the e-transfer and records it here${c.payer.for ? `, standing in for the ${esc(c.payer.for)}` : ""}.</div></div>`;
@@ -1481,7 +1488,13 @@ function viewScreen(target = ROOT) {
   if ($("approve")) $("approve").onclick = (e) => act(e.currentTarget, `?decide=${c.id}`, { decision: "approve" }, "Approved. The date is filled in.");
   if ($("reject")) $("reject").onclick = () => { $("approve").classList.add("dim"); $("rejectbox").hidden = false; $("why").focus(); };
   if ($("dosendback")) $("dosendback").onclick = (e) => { if ($("why").value.trim().length < 3) { toast("Say why, so they know what to change.", true); return $("why").focus(); } act(e.currentTarget, `?decide=${c.id}`, { decision: "reject", comment: $("why").value }, `Sent back to ${first}.`); };
-  if ($("paybtn")) $("paybtn").onclick = (e) => act(e.currentTarget, `?pay=${c.id}`, { sent: refsTyped(), date: $("paydate").value }, "Paid and locked.");
+  if ($("paybtn")) $("paybtn").onclick = (e) => {
+    // Fewer numbers than the $10,000 limit needs: most likely not all sent yet, so ask before locking it.
+    const t = refsTyped(), need = Math.ceil((c.sums?.total ?? 0) / ETRANSFER_LIMIT);
+    if (t.length && t.length < need && !confirm(`Only ${t.length} of ${need} e-transfers have a number. Lock it as paid anyway?\n\nIf more are still to go, press Cancel, then Save, more to send.`)) return;
+    act(e.currentTarget, `?pay=${c.id}`, { sent: t, date: $("paydate").value }, "Paid and locked.");
+  };
+  if ($("savebtn")) $("savebtn").onclick = (e) => { const t = refsTyped(); act(e.currentTarget, `?sending=${c.id}`, { sent: t, date: $("paydate").value }, `${t.length} e-transfer${t.length === 1 ? "" : "s"} saved. Not locked.`); };
   wireRefs();
   // A claim opened to pay goes straight to the transaction number (Andrew, 3 Nov 2026: "Cursor defaults right to the
   // transaction number field"). Once, as it opens; an iPhone won't raise its keyboard on its own, so the field is lit too.
@@ -1745,7 +1758,7 @@ function approveScreen() {
   let h = testBar();
   h += `<div class="day">Waiting for you</div>` + (HOME.toApprove.length ? tiles(HOME.toApprove.map((c) => claimRow(c, c.as && /^for /.test(c.as) ? c.as : "")).join(""))
     : `<div class="card"><div class="note">Nothing waiting for you. When a claim needs your approval, it shows here and you get an email.</div></div>`);
-  if (HOME.toPay.length || HOME.me.role === "vp") h += `<div class="day">To pay</div>` + (HOME.toPay.length ? tiles(HOME.toPay.map((c) => claimRow(c, "approved, send the e-transfer")).join("")) : `<div class="card"><div class="note">No approved claims waiting to be paid.</div></div>`);
+  if (HOME.toPay.length || HOME.me.role === "vp") h += `<div class="day">To pay</div>` + (HOME.toPay.length ? tiles(HOME.toPay.map((c) => claimRow(c, c.sendingN ? `${c.sendingN} e-transfer${c.sendingN === 1 ? "" : "s"} sent, more to come` : "approved, send the e-transfer")).join("")) : `<div class="card"><div class="note">No approved claims waiting to be paid.</div></div>`);
   ROOT.innerHTML = h;
   wireRows();
 }

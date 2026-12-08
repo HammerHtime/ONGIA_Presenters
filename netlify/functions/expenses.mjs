@@ -15,7 +15,7 @@ import {
   CATEGORIES, KINDS, MAX_BYTES, TYPES, SHOT_TYPES, ROLE_TITLE, OFFICER_ROLES, APPROVER_ROLES, PAYER, mileageRate, roleOf, approversFor, mayClaim, mayUseCard, paidOnCard,
   rosterName, whoKey, issueExpenseSession, expenseWho, cleanLine, viewLine, claimSums, monthLabel, eventChoices, sniff,
   executives, inForce, cleanAway, holders, payerOf, awayPreview, submitProblems, claimChecks, statusWords, officers, sowLinesFor,
-  cleanPerDiem, isStipend, money, dollars, shortDate, cleanTransfers,
+  cleanPerDiem, isStipend, money, dollars, shortDate, cleanTransfers, transfersOf,
 } from "./lib/expenses.mjs";
 import { shownLines, checksFor, getPerDiem, perDiemFor, markPerDiem, PER_DIEM_KEY } from "./lib/expenseview.mjs";
 import { hashOf, dupesFor, indexClaim, whereWords } from "./lib/expensedupes.mjs";
@@ -48,6 +48,7 @@ import { needsApprovalMail, sentBackMail, approvedMail, toPayMail, paidMail, pre
  *   POST   /api/expenses?decide=<id>                     { decision: approve | reject, comment }
  *   POST   /api/expenses?sendback=<id>                   { comment }: the President or VP, on an approved claim
  *   POST   /api/expenses?pay=<id>                        { sent: [{ ref, date }] (or refs/ref + date) }: the VP (or her stand-in); locks it
+ *   POST   /api/expenses?sending=<id>                    { sent: [{ ref, date }] }: e-transfers sent so far, kept; not paid yet
  *   POST   /api/expenses?unlock=<id>                     { reason }: the President or the VP
  *   POST   /api/expenses?marktest=<id>                   { on }: the President
  *   POST   /api/expenses?claim=<id>&toreal=1[&line=<line>]   a test claim being built: its lines (or that one) onto my real claim, receipts and all
@@ -166,7 +167,7 @@ export default async (req) => {
   }
 
   // A claim named in the request, or the one being built.
-  const named = q("claim") || q("submit") || q("decide") || q("sendback") || q("pay") || q("unlock") || q("marktest") || q("refile");
+  const named = q("claim") || q("submit") || q("decide") || q("sendback") || q("pay") || q("sending") || q("unlock") || q("marktest") || q("refile");
   const loadNamed = async () => {
     const c = named && /^[a-z0-9-]{4,40}$/.test(named) ? await getClaim(named) : null;
     if (!c) return { problem: fail("That claim isn't on record. It may have been deleted.", 404) };
@@ -411,6 +412,25 @@ export default async (req) => {
     return sendBack(claim, ctx, me.role, false, body.comment);
   }
 
+  /*
+   * The e-transfers sent so far, kept without paying (Andrew 8 Dec 2026: a $60,000 claim is six $10,000 e-transfers on
+   * different days, and "when I enter a transaction number, it saves the expense claim and I can't unsave it"). The claim
+   * stays approved and open; Confirm payment, with the last one in, pays and locks it.
+   */
+  if (req.method === "POST" && q("sending")) {
+    if (claim.status !== "approved") return fail(claim.status === "paid" ? "This claim is already paid." : "This claim isn't approved yet.", 409);
+    const payer = payerFor(claim, aways, today);
+    if (payer.email !== me.email) return fail(`${names(payer.email)} records the payments${payer.for ? `, standing in for the ${ROLE_TITLE[PAYER]}` : ""}.`, 403);
+    const body = await req.json().catch(() => ({}));
+    const cr = cleanTransfers(body, today, new Date(Date.parse(`${today}T12:00:00Z`) + 86400e3).toISOString().slice(0, 10));
+    if (cr.error) return fail(cr.error);
+    const had = (claim.sending ?? []).length;
+    claim.sending = cr.refs.map((ref, i) => ({ ref, date: cr.dates[i] }));
+    claim.history = [...(claim.history ?? []), { at: now(), what: `${claim.sending.length} e-transfer${claim.sending.length === 1 ? "" : "s"} saved, more to send${had && had !== claim.sending.length ? ` (was ${had})` : ""}`, by: me.name, ref: cr.refs.join(", ") }];
+    await putClaim(claim);
+    return json({ claim: await claimView(await getClaim(claim.id), ctx) });
+  }
+
   if (req.method === "POST" && q("pay")) {
     if (claim.status !== "approved") return fail(claim.status === "paid" ? "This claim is already paid." : "This claim isn't approved yet.", 409);
     const payer = payerFor(claim, aways, today);
@@ -426,6 +446,7 @@ export default async (req) => {
     claim.status = "paid";
     claim.paid = { ref, ...(refs.length > 1 ? { refs, sent: refs.map((r, i) => ({ ref: r, date: cr.dates[i] })) } : {}), date, by: { email: me.email, name: me.name }, ...(payer.for ? { for: ROLE_TITLE[PAYER] } : {}), at: now() };
     claim.history = [...(claim.history ?? []), { at: now(), what: "paid and locked", by: me.name, ref }];
+    delete claim.sending;
     await putClaim(claim);
     await markWaiting(claim.id, false);
     // A presenter's claim: they're told it's paid, and the member who made it for them gets the same note.
@@ -445,6 +466,9 @@ export default async (req) => {
     const reason = String(body.reason ?? "").trim().slice(0, 1000);
     if (reason.length < 5) return fail("Say why it's being unlocked.");
     claim.history = [...(claim.history ?? []), { at: now(), what: "unlocked", by: me.name, reason, paid: claim.paid }];
+    // The e-transfers already sent stay on it, ready to add another or fix a number (Andrew 8 Dec 2026).
+    const was = transfersOf(claim.paid).filter((t) => t.ref);
+    if (was.length) claim.sending = was;
     delete claim.paid;
     claim.status = "approved";
     await putClaim(claim);
@@ -873,7 +897,7 @@ export async function claimView(claim, { me, aways, today, names }) {
     sums, lines: shown, missing: shown.filter((l) => l.problems.length).length,
     approvers: approversFor(claim.owner?.email).map((r) => ROLE_TITLE[r]),
     slots, payer: { email: payer.email, name: names(payer.email), for: payer.for ? ROLE_TITLE[PAYER] : "", practice: !!payer.practice },
-    rejected: claim.rejected ?? null, paid: claim.paid ?? null, card: !!claim.card,
+    rejected: claim.rejected ?? null, paid: claim.paid ?? null, card: !!claim.card, sending: claim.status === "approved" ? claim.sending ?? [] : [],
     // Where it is filed on SharePoint, or why it isn't. Ids and the receipt list stay on the server.
     filed: claim.filed ? { at: claim.filed.at ?? null, folderUrl: claim.filed.folderUrl ?? "", folder: claim.filed.folder ?? "", status: claim.filed.status ?? "", problem: claim.filed.problem ?? "", failedAt: claim.filed.failedAt ?? null, skipped: !!claim.filed.skipped, reason: claim.filed.reason ?? "" } : null,
     history: claim.history ?? [],
@@ -898,7 +922,7 @@ export async function claimView(claim, { me, aways, today, names }) {
 // A claim in a list. Paid claims carry the day they were paid and what is on them (Andrew 3 Nov 2026: "the date and the
 // amount obviously will show the day it was paid out"); an approved one, the day it was approved.
 const summary = (c, names, extra = {}) => ({ id: c.id, owner: { name: c.owner?.name, email: c.owner?.email }, payee: c.payee ? { name: c.payee.name, kind: c.payee.kind ?? "presenter", eventTitle: c.payee.eventTitle } : null, status: c.status, words: statusWords(c), month: c.month ?? "", total: c.total ?? null, sentAt: c.sentAt ?? null, test: !!c.test, trial: !!c.trial,
-  approvedAt: c.approvedAt ?? null, paidOn: c.paid?.date ?? null, ...(c.card ? { card: true, cardTotal: c.sums?.card ?? 0 } : {}), sums: c.sums ? { receipts: c.sums.receipts ?? 0, mileage: c.sums.mileage ?? 0, noreceipt: c.sums.noreceipt ?? 0 } : null, ...extra });
+  approvedAt: c.approvedAt ?? null, paidOn: c.paid?.date ?? null, sendingN: c.status === "approved" ? (c.sending ?? []).length : 0, ...(c.card ? { card: true, cardTotal: c.sums?.card ?? 0 } : {}), sums: c.sums ? { receipts: c.sums.receipts ?? 0, mileage: c.sums.mileage ?? 0, noreceipt: c.sums.noreceipt ?? 0 } : null, ...extra });
 
 async function home(ctx, test = false) {
   const { me, aways, today, names } = ctx;
