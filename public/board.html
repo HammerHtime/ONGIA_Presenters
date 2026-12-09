@@ -543,7 +543,7 @@ function newCycleView() {
   const y = new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0);
   const row = (m, inside) => { const e = esc(m.email), n = esc(m.name || m.email);
     const what = inside ? [lc(m.email) === R.president ? "President" : lc(m.email) === R.vp ? "VP" : m.role === "advisor" ? "Advisor, testing" : "", m.firstYear ? "first year: self-review only" : ""].filter(Boolean).join(" · ") : "not in the review";
-    return `<div class="pick"><span class="n">${n}${what ? ` <small>${esc(what)}</small>` : ""}</span><span class="c"><input type="checkbox" data-cm="${e}"${lc(m.email) === R.vp ? " checked" : ""}${lc(m.email) === R.president ? " disabled" : ""} aria-label="${n}: on the committee"></span></div>`; };
+    return `<div class="pick"><span class="n">${n}${what ? ` <small>${esc(what)}</small>` : ""}</span><span class="c"><input type="checkbox" data-cm="${e}"${lc(m.email) === R.president ? " checked" : ""} aria-label="${n}: on the committee"></span></div>`; };
   ROOT.innerHTML = `${back()}<h1>Start a review</h1>${H.open ? "" : `<div class="testbar">Testing: only the testers can be in it, and it's marked as a test.</div>`}
     <div class="card" style="padding:4px 16px 14px"><div class="grid2"><div><label class="f" for="yr">Year</label><input type="text" id="yr" value="${y}"></div><div></div>
       <div><label class="f" for="d1">Self-reviews by <small>(optional)</small></label><input type="date" id="d1" value=""></div><div></div></div>

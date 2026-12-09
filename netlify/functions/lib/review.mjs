@@ -79,7 +79,7 @@ const rand = () => randomBytes(9).toString("base64url").replace(/[^a-zA-Z0-9]/g,
 /**
  * Who is in the review, from each person's profile on the board list (Admin › Board members; Andrew 25 Nov 2026):
  * "Annual 360 review?" ticked means they're in it; "First year" ticked means a self-review only; the President gets
- * the extra questions and the VP starts on the committee. Advisors are left unticked: nothing here names anyone.
+ * the extra questions and starts on the committee (Andrew 9 Dec 2026; it used to be the VP). Advisors are left unticked: nothing here names anyone.
  */
 export async function rolesOf(roster = null) {
   const r = roster ?? (await getRoster()) ?? [];
@@ -235,7 +235,8 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   const committee = [...new Set((body.committee ?? []).map(lc).filter((e) => onList.has(e) && (!testersOnly || testers.includes(e))))];
   const president = roles.president;
   if (!committee.length) return { error: "Name the review committee: at least one person." };
-  if (president && committee.includes(president)) return { error: "The president isn't on the review committee: it holds the president's own results." };
+  // The president may sit on the committee (Andrew 9 Dec 2026: "John and I will be the review committee. So ensure I have
+  // access"). Ratings and comments are still stored with no reviewer on them, so the committee can't tell who said what.
   return { cycle: {
     id: `${year}-${rand().slice(0, 6).toLowerCase()}`, year, test: testersOnly || body.test === true, createdAt: new Date().toISOString(), createdBy: by,
     ...(rolling ? { rolling: true, selfBy: body.selfBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), president: emails.includes(president) ? president : "",

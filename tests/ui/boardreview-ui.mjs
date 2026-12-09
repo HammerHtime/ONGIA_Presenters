@@ -82,7 +82,9 @@ await go(p, "#/new");
 text = (await p.locator("main").innerText()).replace(/\s+/g, " ");
 ok("a test review is every tester: the president, the VP and John (an advisor, testing), not the director who isn't a tester", /In the review · 3/i.test(text) && /Andrew Hammond President/.test(text) && /Jacqulyn Taylor VP/.test(text) && /John Healy/.test(text) && !/Dana Sample/.test(text), text.slice(0, 500));
 ok("John can be on the committee too", await p.locator('[data-cm="j.healy@ongia.ca"]').count() === 1);
-ok("the VP starts on the committee; the president can't be on it", await p.locator('[data-cm="vp_operations@ongia.ca"]').isChecked() && await p.locator('[data-cm="president@ongia.ca"]').isDisabled());
+ok("the president starts on the committee (Andrew 9 Dec 2026), the VP doesn't", await p.locator('[data-cm="president@ongia.ca"]').isChecked() && await p.locator('[data-cm="president@ongia.ca"]').isEnabled() && !(await p.locator('[data-cm="vp_operations@ongia.ca"]').isChecked()));
+// The rest of this walk-through has the VP and John as the committee, as it was written.
+await p.locator('[data-cm="president@ongia.ca"]').uncheck(); await p.locator('[data-cm="vp_operations@ongia.ca"]').check();
 await p.locator('[data-cm="j.healy@ongia.ca"]').check();
 // The review counts days in Toronto, as the server does.
 const day = (n) => new Date(Date.now() + n * 86400e3).toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
