@@ -48,7 +48,15 @@ await profiles([E("pres"), E("vp"), E("jh"), E("d1")], { president: E("pres"), v
 const t1 = await call(E("pres"), "?cycle=new", "POST", { year: 2027, selfOpens: day(0), peerOpens: day(7), closes: day(21), directors: [E("pres"), E("vp"), E("jh"), E("d1")], committee: [E("vp"), E("jh")], president: E("pres") });
 const tc = await R.getCycle(t1.cycle);
 ok("while closed, a cycle keeps only the testers, and is a test", tc && tc.directors.length === 3 && !tc.directors.some((d) => d.email === E("d1")) && tc.test === true, JSON.stringify(t1));
-ok("the president can't sit on the committee", (await call(E("pres"), "?cycle=new", "POST", { selfOpens: day(0), peerOpens: day(7), closes: day(21), directors: [E("pres"), E("vp"), E("jh")], committee: [E("pres")], president: E("pres") })).status === 400);
+// Andrew 9 Dec 2026: "John and I will be the review committee. So ensure I have access."
+const pc = await call(E("pres"), "?cycle=new", "POST", { year: 2027, rolling: true, directors: [E("pres"), E("vp"), E("jh")], committee: [E("pres"), E("jh")], president: E("pres") });
+const pcc = await R.getCycle(pc.cycle);
+ok("the president can sit on the committee, with John", pc.status !== 400 && pcc?.committee?.includes(E("pres")) && pcc.committee.includes(E("jh")), JSON.stringify(pc));
+const vpKey = R.keyOf(E("vp"));
+const asPres = await call(E("pres"), `?cycle=${pcc.id}&report=${vpKey}`);
+const asVp = await call(E("vp"), `?cycle=${pcc.id}&report=${R.keyOf(E("pres"))}`);
+ok("on the committee, the president can open a colleague's report; the VP, not on it, can't open his", asPres.status !== 403 && asVp.status === 403, JSON.stringify([asPres.status, asPres.error, asVp.status]));
+await call(E("pres"), `?cycle=${pcc.id}`, "DELETE");
 ok("the opening email was tried for each director (no mail transport here)", t1.mail && t1.mail.failed?.length === 3);
 await call(E("pres"), `?cycle=${tc.id}`, "DELETE");
 
