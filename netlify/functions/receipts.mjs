@@ -5,7 +5,7 @@ import { getEvent, getRoster, getReceipts, putReceipts, putReceiptFile, getRecei
 import { MAX_BYTES, TYPES, OTHER, cleanConfirm, receiptSums, isDuplicate, payerChoices, paidByPerson, receiptLines } from "./lib/receipts.mjs";
 import { STATUSES } from "./lib/sow.mjs";
 import { anthropicKey } from "./lib/contract.mjs";
-import { fileEventDocument, RECEIPTS_FOLDER } from "./lib/graph.mjs";
+import { fileEventDocument, removeEventDocument, RECEIPTS_FOLDER } from "./lib/graph.mjs";
 
 /**
  * Receipts for any event (RBH from 29 Oct 2026; ONGIA's own events too from 30 Oct 2026, where Andrew: "every single
@@ -129,8 +129,19 @@ export default async (req) => {
     rec.items = rec.items.filter((x) => x.id !== item.id);
     await putReceipts(id, rec);
     if (f) await deleteReceiptFile(id, item.id);
+    // The old event's SharePoint copy comes out once the new one is filed, so the receipt is only ever in the folder of
+    // the event it belongs to. Its name there is the one it was filed under (or the end of its link, for older ones).
+    let spNote = "";
+    if (item.filed) {
+      const oldName = item.filed.name || decodeURIComponent(String(item.filed.url ?? "").split("/").pop() ?? "");
+      if (!moved.filed) spNote = ` It couldn't be filed in ${to.title}'s SharePoint folder (${moved.filedProblem ?? "not filed"}), so the copy in this event's folder was left; use Try again on it there.`;
+      else {
+        const gone = await removeEventDocument({ event, folder: RECEIPTS_FOLDER, name: oldName }).catch((e) => ({ error: e.message }));
+        spNote = gone.removed || gone.gone ? ` In SharePoint it's now in ${to.title}'s Receipts folder, and out of this event's.` : ` It's filed in ${to.title}'s Receipts folder, but the copy in this event's folder couldn't be removed (${gone.error ?? gone.reason}); delete it there.`;
+      }
+    }
     const out = await view(id, L, costs, who, event);
-    return json({ ...out, note: `Moved to ${to.title}${same ? `, under ${same.name}` : ", under Other"}.${item.filed ? " The copy in this event's SharePoint Receipts folder is still there; delete it there." : ""}` });
+    return json({ ...out, note: `Moved to ${to.title}${same ? `, under ${same.name}` : ", under Other"}.${spNote}` });
   }
 
   if (req.method === "POST" && q("refile")) {
