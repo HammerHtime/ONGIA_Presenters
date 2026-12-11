@@ -1,0 +1,45 @@
+// Moving a receipt to the event it belongs to (Andrew 11 Dec 2026), from its Change screen, on a phone.
+const REPO = new URL("../../", import.meta.url).pathname;
+process.env.ADMIN_KEY = "testkey";
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { issueSession } = await import(REPO + "netlify/functions/lib/auth.mjs");
+const D = new URL(".", import.meta.url).pathname;
+const S = "http://127.0.0.1:8788", H = { "x-admin-key": "testkey", "content-type": "application/json" };
+const api = async (p, i = {}) => (await fetch(S + p, { ...i, headers: { ...H, ...(i.headers ?? {}) } })).json();
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { if (c) { pass++; console.log("  ok  ", n); } else { fail++; console.log("  FAIL", n, x); } };
+await api("/api/roster");
+const T = Date.now().toString(36);
+const mk = async (title, dayOne) => (await api("/api/events", { method: "POST", body: JSON.stringify({ title, city: "Montréal, QC", dayOne, lastDay: dayOne, invite: false, kind: "rbh", province: "QC", invoicePrefix: "MV", presenters: [], board: [{ name: "Andrew Hammond", email: "president@ongia.ca", lead: true }] }) })).event;
+const feb = await mk(`Move Feb ${T}`, "2027-02-08"), sep = await mk(`Move Sep ${T}`, "2026-09-28");
+for (const e of [feb, sep]) await api(`/api/sow?event=${e.id}&create=1`, { method: "POST", body: JSON.stringify({ from: "standard" }) });
+const up = await (await fetch(`${S}/api/receipts?event=${feb.id}`, { method: "POST", headers: { "x-admin-key": "testkey", "x-file-name": "PUR.pdf" }, body: new TextEncoder().encode("%PDF-1.4\n%%EOF") })).json();
+const draft = up.drafts?.[0]?.id ?? up.draft?.id ?? up.id;
+const hotel = (await api(`/api/receipts?event=${feb.id}`)).lines.find((l) => l.name === "Hotel");
+await api(`/api/receipts?event=${feb.id}&confirm=${draft}`, { method: "POST", body: JSON.stringify({ paidBy: "president@ongia.ca", lineId: hotel.id, vendor: "Hotel PUR", date: "2026-10-15", amount: 2476.18 }) });
+
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+await p.addInitScript(([t, who]) => { try { sessionStorage.setItem("ongia-test-alltabs", "1"); sessionStorage.setItem("ongia-admin-key", t); sessionStorage.setItem("ongia-desk-who", JSON.stringify(who)); } catch {} },
+  [issueSession({ email: "president@ongia.ca", name: "Andrew Hammond" }), { email: "president@ongia.ca", name: "Andrew Hammond", canCost: true }]);
+const errs = []; p.on("pageerror", (e) => errs.push(String(e))); p.on("dialog", (d) => d.accept());
+await p.goto(`${S}/admin.html#event/${feb.id}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1800);
+const f = p.locator('details[data-fold="sec-receipts"]'); if (!(await f.evaluate((d) => d.open))) await f.locator("summary").first().click();
+await p.waitForTimeout(300);
+await p.locator("details.rcsec summary").first().click(); await p.waitForTimeout(200);
+await p.locator(".rcrow").first().locator("[data-more]").click(); await p.waitForTimeout(200);
+await p.locator(".rcmorebox [data-edit]").click(); await p.waitForTimeout(1200);
+const opts = await p.locator("[data-mvsel] option").allInnerTexts();
+ok("Change has Move it to, listing other events, the one nearest the receipt's date first", opts.length >= 2 && opts[1].startsWith(`Move Sep ${T}`), opts.slice(0, 3).join(" | "));
+ok("nothing scrolls sideways", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+await p.locator(".rcmove").screenshot({ path: D + "receiptmove-phone.png" });
+await p.selectOption("[data-mvsel]", sep.id);
+await p.locator("[data-move]").click(); await p.waitForTimeout(1500);
+ok("moved: gone from this event", (await api(`/api/receipts?event=${feb.id}`)).items.length === 0);
+const there = (await api(`/api/receipts?event=${sep.id}`));
+ok("…and on September, under Hotel", there.items.length === 1 && there.lines.find((l) => l.id === there.items[0].lineId)?.name === "Hotel");
+ok("no errors", !errs.length, errs.join(" | "));
+await b.close();
+for (const e of [feb, sep]) await fetch(`${S}/api/events?id=${e.id}`, { method: "DELETE", headers: H }).catch(() => {});
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
