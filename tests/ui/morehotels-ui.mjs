@@ -15,7 +15,7 @@ const pdf = await new Promise((res) => { const d = new PDFDocument({ size: "LETT
 await fetch("http://127.0.0.1:8799/__set", { method: "POST", body: JSON.stringify({ reply: {
   hotelName: "Hôtel Sample Québec", city: "Québec, QC", rate: "$199 + tax", arrival: "2027-02-17", departure: "2027-02-18", meetingFirst: "2027-02-18", meetingLast: "2027-02-18",
   dates: [{ kind: "cutoff", what: "Rooms released", date: "2027-01-20", quote: "Cut-off January 20, 2027.", page: 1 }, { kind: "foodAndBev", what: "Final numbers", date: "2027-02-08", quote: "Guarantees ten days prior.", page: 1 }],
-  money: { roomRate: 199, roomTaxPct: null, blockNights: null, minimumPct: null, fbMinimum: null, servicePct: null, adminPct: null, rebatePerNight: null, facilityFee: null }, notes: "", issues: [] } }) });
+  money: { roomRate: 199, roomTaxPct: null, blockNights: 12, minimumPct: null, fbMinimum: null, servicePct: null, adminPct: null, rebatePerNight: null, facilityFee: null }, notes: "", issues: [] } }) });
 
 await api("/api/roster");
 const T = Date.now().toString(36);
@@ -47,14 +47,15 @@ await p.waitForSelector(`#${hid}-ct-body [data-ct="fill"]`, { timeout: 20000 }).
 const read = await p.locator(`#${hid}-ct-body`).innerText();
 ok("Claude's read shows the second hotel's dates, not the training days or the city", /Room block cut-off/.test(read) && /Food and beverage/.test(read) && !/Training days/.test(read) && !/City:/.test(read), read);
 await p.locator(`#${hid}-ct-body [data-ct="fill"]`).click(); await p.waitForTimeout(400);
-ok("Put these in the form fills this hotel's boxes", (await p.inputValue(`#${hid}-e-hcut`)) === "2027-01-20" && (await p.inputValue(`#${hid}-e-hfb`)) === "2027-02-08" && (await p.inputValue(`#${hid}-e-hrate`)) === "$199 + tax");
+ok("Copy into the boxes below fills this hotel's boxes, room nights too", (await p.inputValue(`#${hid}-e-hcut`)) === "2027-01-20" && (await p.inputValue(`#${hid}-e-hfb`)) === "2027-02-08" && (await p.inputValue(`#${hid}-e-hrate`)) === "$199 + tax" && (await p.inputValue(`#${hid}-e-hnights`)) === "12 room nights");
 ok("…and not the first hotel's", (await p.inputValue("#e-hcut")) === "2027-01-15" && (await p.inputValue("#e-hotel")) === "Pure Hotel Montréal");
 await p.fill(`#${hid}-e-hfor`, "Wednesday night, Thursday breakfast and meeting room");
+await p.fill(`#${hid}-e-hlink`, "https://book.example.com/quebec-itp");
 ok("nothing scrolls sideways", await p.evaluate(() => document.documentElement.scrollWidth <= 390));
 await p.locator(".mh").screenshot({ path: D + "morehotels-open-phone.png" });
 await p.click(`[data-mhsave="${hid}"]`); await p.waitForTimeout(1500);
 const saved = (await api(`/api/events?id=${ev.id}`)).event;
-ok("saved: the second hotel with its dates; the first unchanged", saved.moreHotels[0].cutoff === "2027-01-20" && saved.moreHotels[0].foodAndBev === "2027-02-08" && saved.moreHotels[0].for.startsWith("Wednesday") && saved.hotel.cutoff === "2027-01-15", JSON.stringify(saved.moreHotels));
+ok("saved: the second hotel with its dates; the first unchanged", saved.moreHotels[0].cutoff === "2027-01-20" && saved.moreHotels[0].foodAndBev === "2027-02-08" && saved.moreHotels[0].for.startsWith("Wednesday") && saved.moreHotels[0].link === "https://book.example.com/quebec-itp" && saved.moreHotels[0].nights === "12 room nights" && saved.hotel.cutoff === "2027-01-15", JSON.stringify(saved.moreHotels));
 await openCard();
 const row = await p.locator(".mhrow").first().innerText();
 ok("one line for it: name, what it's for, its cut-off", /Hôtel Sample Québec/.test(row) && /cut-off Wed 20 Jan/.test(row), row);

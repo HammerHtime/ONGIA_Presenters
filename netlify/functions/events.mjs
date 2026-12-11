@@ -846,6 +846,8 @@ function cleanHotel(given, had) {
     cutoff: date(given?.cutoff),
     foodAndBev: date(given?.foodAndBev),
     rate: text(given?.rate, 120),
+    // The room block, as words (Andrew 11 Dec 2026, for the ITP week's second hotel: "its own rate, room night").
+    ...(given?.nights !== undefined ? { nights: text(given.nights, 120) } : had?.nights ? { nights: had.nights } : {}),
     notes: text(given?.notes, 2000),
     // Where the rooming list goes: the hotel's group sales or reservations address.
     contact: isEmail(text(given?.contact, 200)) ? text(given?.contact, 200) : "",
