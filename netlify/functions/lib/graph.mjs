@@ -371,6 +371,24 @@ export async function fileEventDocument({ event, folder, name, bytes, contentTyp
 }
 
 /**
+ * Take back one file the desk filed in an event's folder, by its exact name there (Andrew 11 Dec 2026: a receipt moved
+ * to another event must not stay in the old event's Receipts folder, "for accounting purpose"). Only that one file,
+ * by path; a file already gone is fine.
+ */
+export async function removeEventDocument({ event, folder, name }) {
+  if (!graphConfigured()) return { skipped: true, reason: "Microsoft credentials are not set on this site." };
+  const eventFolder = normaliseFolder(event.sharePointFolder);
+  if (!eventFolder || !name) return { skipped: true, reason: "No SharePoint folder or file name to remove." };
+  const token = await accessToken();
+  const drive = await driveId(token);
+  try {
+    const it = await graph(token, `/drives/${drive}/root:/${encodePath(`${eventFolder}/${folder}/${name}`)}?$select=id`);
+    await graph(token, `/drives/${drive}/items/${encodeURIComponent(it.id)}`, { method: "DELETE" });
+    return { removed: true };
+  } catch (e) { if (e.status === 404) return { removed: false, gone: true }; throw e; }
+}
+
+/**
  * Prove the sign-in and (optionally) an event folder before anyone approves
  * anything. Distinguishes "the app has no grant on the site" from "the folder
  * path is wrong", which need different people to fix them.
