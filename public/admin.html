@@ -1079,6 +1079,7 @@
   .rck .rclinks button.lnk{background:none;border:0;padding:6px 0;color:var(--navy);text-decoration:underline;font:inherit;cursor:pointer;min-height:36px}
   .rck .rclinks .rcprob{color:#8a5a00}
   .rctools{display:flex;gap:8px;margin:0 0 10px}
+  .rcmove{margin-top:14px;padding-top:10px;border-top:1px solid var(--hair)} .rcmove label{font-size:13px;color:var(--ink-mid);display:block;margin-bottom:4px} .rcmvrow{display:flex;gap:8px;align-items:center} .rcmvrow select{flex:1;min-width:0;margin:0}
   .rcsec{border:1px solid var(--border);border-radius:12px;margin:0 0 8px;background:#fff;overflow:hidden}
   .rcsec summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;background:var(--sand,#f5f0e8);min-height:44px}
   .rcsec summary::-webkit-details-marker{display:none}
@@ -9589,6 +9590,7 @@ function sowsScreen({ events }) {
  * invoice. Built for a phone: one column, big buttons, the camera one tap away.
  */
 const RC_OTHER = "other";
+let RC_EVENTS = null;
 function receiptsCard(ev, R) {
   const n = R.items.length, pend = R.drafts.length;
   const line = `${n} receipt${n === 1 ? "" : "s"}${n ? ` · ${usd(R.total)} before tax` : ""}`;
@@ -9724,7 +9726,8 @@ function wireReceipts(ev, R0) {
   };
   const itemHtml = (r) => {
     if (editing === r.id) return `<div class="rck" data-k="${esc(r.id)}"><b>Change this receipt</b>${fields(r, { lines: R.lines })}
-      <div class="acts" style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-gold" data-save="${esc(r.id)}">Save</button><button class="btn btn-ghost" data-cancel="1">Cancel</button></div></div>`;
+      <div class="acts" style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-gold" data-save="${esc(r.id)}">Save</button><button class="btn btn-ghost" data-cancel="1">Cancel</button></div>
+      ${r.source?.claim ? "" : `<div class="rcmove"><label for="rcmv-${esc(r.id)}">On the wrong event? Move it to</label><div class="rcmvrow"><select id="rcmv-${esc(r.id)}" data-mvsel="${esc(r.id)}"><option value="">Loading the events…</option></select><button type="button" class="mini" data-move="${esc(r.id)}">Move</button></div></div>`}</div>`;
     const who = r.addedBy?.name || r.addedBy?.email || "";
     return `<div class="rck" data-k="${esc(r.id)}"><div class="top"><b>${esc(r.vendor)}</b><span class="amt">${usd(r.amount)}</span></div>
       <div class="sub">${esc(fmtDate(r.date))} · <b>${esc(lineName(r.lineId))}</b>${r.lineId === RC_OTHER ? ` (${esc(r.otherNote)})` : ""}${r.tax !== null && r.tax !== undefined ? ` · tax ${usd(r.tax)} not counted` : ""}</div>
@@ -9819,6 +9822,22 @@ function wireReceipts(ev, R0) {
     body.querySelectorAll("[data-more]").forEach((b) => { b.onclick = () => { const id = b.dataset.more; if (rcMore.has(id)) rcMore.delete(id); else rcMore.add(id); draw(); }; });
     body.querySelectorAll("[data-rcall]").forEach((b) => { b.onclick = () => { const open = b.dataset.rcall === "open"; body.querySelectorAll("details.rcsec").forEach((d) => { d.open = open; if (open) rcOpen.add(d.dataset.sec); else rcOpen.delete(d.dataset.sec); }); }; });
     body.querySelectorAll("[data-cancel]").forEach((b) => { b.onclick = () => { editing = null; draw(); }; });
+    // Move to another event (Andrew 11 Dec 2026): the events nearest the receipt's date first.
+    body.querySelectorAll("[data-mvsel]").forEach(async (sel) => {
+      const r = R.items.find((x) => x.id === sel.dataset.mvsel); if (!r) return;
+      try {
+        RC_EVENTS ??= (await api("/events")).events ?? [];
+        const away = (e) => Math.abs(Date.parse(e.dayOne || "2100-01-01") - Date.parse(r.date || todayIso()));
+        const list = RC_EVENTS.filter((e) => e.id !== ev.id && !e.practice).sort((a, b) => away(a) - away(b));
+        sel.innerHTML = `<option value="">Pick the event…</option>` + list.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}${e.dayOne ? ` · ${esc(fmtDate(e.dayOne))}` : ""}</option>`).join("");
+      } catch { sel.innerHTML = `<option value="">Couldn't load the events</option>`; }
+    });
+    body.querySelectorAll("[data-move]").forEach((b) => { b.onclick = act(async () => {
+      const sel = body.querySelector(`[data-mvsel="${CSS.escape(b.dataset.move)}"]`), to = sel?.value;
+      if (!to) { toast("Pick the event it belongs to."); sel?.focus(); return; }
+      if (!confirm(`Move this receipt to ${sel.options[sel.selectedIndex].text}?`)) return;
+      R = await api(`${q}&move=${b.dataset.move}`, { method: "POST", body: JSON.stringify({ to }) }); editing = null; if (R.note) toast(R.note); draw(); refreshSow();
+    }); });
     body.querySelectorAll("[data-save]").forEach((b) => { b.onclick = act(async () => { R = await api(`${q}&item=${b.dataset.save}`, { method: "PUT", body: JSON.stringify(collect(b.closest(".rck"))) }); editing = null; draw(); refreshSow(); }); });
     body.querySelectorAll("[data-del]").forEach((b) => { b.onclick = act(async () => { if (!confirm("Remove this receipt from the invoice?")) return; R = await api(`${q}&item=${b.dataset.del}`, { method: "DELETE" }); if (R.note) toast(R.note); draw(); refreshSow(); }); });
   }

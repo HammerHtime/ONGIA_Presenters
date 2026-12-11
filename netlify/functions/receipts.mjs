@@ -22,6 +22,7 @@ import { fileEventDocument, RECEIPTS_FOLDER } from "./lib/graph.mjs";
  *   POST   /api/receipts?event=…&confirm=<id>       keep it: { lineId, otherNote, vendor, date, amount, tax, total, currency, force }
  *   PUT    /api/receipts?event=…&item=<id>          change a kept one
  *   DELETE /api/receipts?event=…&item=<id> | &draft=<id>
+ *   POST   /api/receipts?event=…&move=<id>          to another event: { to }; its file goes with it, filed there
  *   POST   /api/receipts?event=…&refile=<id>        put a kept one in the SharePoint "Receipts" folder again
  *
  * Claude only ever fills in the boxes; nothing counts toward the invoice until a person has confirmed it.
@@ -93,6 +94,43 @@ export default async (req) => {
     await putReceipts(id, rec);
     await deleteReceiptRead(id, d.id);
     return json(await view(id, L, costs, who, event), 201);
+  }
+
+  /*
+   * A receipt put on the wrong event (Andrew 11 Dec 2026: a Hotel PUR bill from October on the February 2027 ITP
+   * event, when it belongs to September 2026's). It moves with its file to the other event, onto the line of the same
+   * name there (else Other), and is filed in that event's Receipts folder. Every event, not one.
+   */
+  if (req.method === "POST" && q("move")) {
+    const rec = await getReceipts(id);
+    const item = rec.items.find((x) => x.id === q("move"));
+    if (!item) return fail("No such receipt.", 404);
+    const body = await req.json().catch(() => ({}));
+    const toId = text(body.to, 120);
+    const to = toId && toId !== id ? await getEvent(toId) : null;
+    if (!to) return fail("Pick the event it belongs to.");
+    const onTo = (to.board ?? []).some((m) => String(m.email ?? "").toLowerCase() === email);
+    if (!costs && (!mine(item, who2) || closed || !onTo)) return fail("The president or the VP can move a receipt to another event, or you can move your own to another event you're on.", 403);
+    if (item.source?.claim) return fail("This one came from an expense claim. Change its event on the claim, in the expense app, and it moves with it.", 409);
+    if ((rec.hotelBills ?? []).some((b) => (b.payments ?? []).includes(item.id))) return fail("This one is ticked as a payment on a hotel bill here. Untick it on the bill first, then move it.", 409);
+    const L2 = await receiptLines(to, { costs });
+    const was = String(nameOf(item.lineId) ?? "").trim().toLowerCase();
+    const same = L2.lines.find((l) => String(l.name ?? "").trim().toLowerCase() === was);
+    const lineId = same ? same.id : OTHER;
+    const f = await getReceiptFile(id, item.id);
+    if (f) await putReceiptFile(toId, item.id, f.bytes, { name: f.name, type: f.type, size: f.size ?? item.size });
+    const moved = { ...item, lineId, otherNote: same ? item.otherNote ?? "" : item.otherNote || nameOf(item.lineId) || "", movedFrom: { event: id, title: event.title, at: new Date().toISOString(), by: who2 } };
+    delete moved.filed; delete moved.filedProblem;
+    const rec2 = await getReceipts(toId);
+    if (rec2.items.some((x) => x.id === item.id)) return fail("That receipt is already on the other event.", 409);
+    await filed(to, moved, same ? same.name : "Other");
+    rec2.items.push(moved);
+    await putReceipts(toId, rec2);
+    rec.items = rec.items.filter((x) => x.id !== item.id);
+    await putReceipts(id, rec);
+    if (f) await deleteReceiptFile(id, item.id);
+    const out = await view(id, L, costs, who, event);
+    return json({ ...out, note: `Moved to ${to.title}${same ? `, under ${same.name}` : ", under Other"}.${item.filed ? " The copy in this event's SharePoint Receipts folder is still there; delete it there." : ""}` });
   }
 
   if (req.method === "POST" && q("refile")) {
