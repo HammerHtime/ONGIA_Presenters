@@ -9958,7 +9958,7 @@ function roomGroups(rows, row) {
 /*
  * The hotel in one place (audit 24 Nov 2026; Andrew said go, 25 Nov 2026: it was split between Edit event, a contract line here and the header).
  * One line says where it stands; Change opens the contract (with Claude's read of its dates) and the hotel's details,
- * saved here. The same boxes Edit event had, so "Put these in the form" fills them.
+ * saved here. The same boxes Edit event had, so "Copy into the boxes below" fills them.
  */
 /** The job counted from the cut-off, names to the hotel, in a few words. */
 const namesDueOf = () => {
@@ -10017,6 +10017,8 @@ function moreHotelsHtml(ev) {
         ${f(h.id, "e-hfor", "What it's for", h.for, { ph: "Wednesday night, Thursday breakfast and meeting room" })}
         ${hidden ? `<input id="${h.id}-e-hrate" type="hidden" value="">` : f(h.id, "e-hrate", "Rate", h.rate)}
         ${f(h.id, "e-hcontact", "Group sales email", h.contact, { type: "email" })}
+        ${f(h.id, "e-hlink", "Booking link", h.link, { type: "url", ph: "https://… the booking page for this hotel's block" })}
+        ${f(h.id, "e-hnights", "Room nights", h.nights, { ph: "12 rooms × 1 night" })}
         ${f(h.id, "e-hcut", "Room block cut-off", h.cutoff, { type: "date" })}
         ${f(h.id, "e-hfb", "Food and beverage numbers due", h.foodAndBev, { type: "date" })}
       </div>
@@ -10050,7 +10052,7 @@ function wireMoreHotels(ev) {
   const save = document.querySelector(`[data-mhsave="${open.id}"]`);
   if (save) save.onclick = async () => {
     const v = (id) => (p$(id)?.value ?? "").trim();
-    const mine = { id: open.id, name: v("e-hotel"), for: v("e-hfor"), rate: v("e-hrate"), contact: v("e-hcontact"), cutoff: v("e-hcut"), foodAndBev: v("e-hfb"), notes: v("e-hnotes"), link: open.link ?? "" };
+    const mine = { id: open.id, name: v("e-hotel"), for: v("e-hfor"), rate: v("e-hrate"), contact: v("e-hcontact"), cutoff: v("e-hcut"), foodAndBev: v("e-hfb"), notes: v("e-hnotes"), link: v("e-hlink"), nights: v("e-hnights") };
     const back = busyBtn(save, "Saving…");
     try { await put(list.map((h) => (h.id === open.id ? mine : h)), `${mine.name || "Hotel"} saved.`); } catch (e) { back(); toast(e.message); }
   };
@@ -13393,7 +13395,7 @@ async function invite(eventId, presenterIds, remind) {
 /**
  * The hotel contract box on the event form. Upload the PDF; Claude reads it in
  * the background while the box asks back every few seconds; what it found comes
- * up as a ticked list. "Put these in the form" fills the hotel boxes — nothing is
+ * up as a ticked list. "Copy into the boxes below" fills the hotel boxes — nothing is
  * saved until Andrew presses Save changes, so every date passes his eye first.
  */
 /*
@@ -13512,11 +13514,11 @@ function wireContract(ev, { $, showHotelHint, draftId = null, hotelId = null }) 
         const rows = rowsOf(found);
         html += rows.length
           ? `<p class="hint" style="margin:10px 0 0">Claude read it ${esc(when(r.at))}. Untick anything that is wrong, then press
-              <b>Put these in the form</b>. Nothing is saved until you press <b>${ev ? "Save changes" : "Create event"}</b>.</p>
+              <b>Copy into the boxes below</b>: they fill in this hotel's boxes underneath. Nothing is saved until you press <b>${ev ? "Save changes" : "Create event"}</b>.</p>
             <div class="ctlist">${rows.map((x) => `<label class="ctrow"><input type="checkbox" data-ctrow="${x.key}"${x.on ? " checked" : ""}>
               <span class="ctwhat">${x.what}</span>${x.quote ? `<span class="ctquote">${x.quote}</span>` : ""}${x.warn?.length ? `<span class="ctwarn">Check this: ${esc(x.warn.join("; "))}.</span>` : ""}</label>`).join("")}</div>
             ${found.notes ? `<p class="ctnote"><b>Claude's note:</b> ${esc(found.notes)}</p>` : ""}
-            <button type="button" class="btn btn-navy" data-ct="fill" style="padding:9px 18px;font-size:14px">Put these in the form</button>
+            <button type="button" class="btn btn-navy" data-ct="fill" style="padding:9px 18px;font-size:14px">Copy into the boxes below</button>
             <p class="hint" id="ct-said" style="margin:8px 0 0"></p>`
           : `<p class="hint" style="margin:10px 0 0">Claude read it and found no dates to act on.${found.notes ? ` Its note: ${esc(found.notes)}` : ""}</p>`;
         body._rows = rows;
@@ -13618,6 +13620,8 @@ function wireContract(ev, { $, showHotelHint, draftId = null, hotelId = null }) 
         put(x.date.kind === "cutoff" ? "e-hcut" : "e-hfb", x.date.date, x.date.kind === "cutoff" ? "cut-off" : "food and beverage date");
       } else notes.push(`${x.date.label}: ${x.date.dateReadable}${x.date.what ? ` — ${x.date.what}` : ""}`);
     }
+    // A second hotel's room block from the contract (Andrew 11 Dec 2026: the Quebec City night "with its own rate, room night").
+    if (hotelId && found.money?.blockNights) put("e-hnights", `${found.money.blockNights} room nights`, "room nights");
     const notesBox = $("e-hnotes");
     const fresh = notes.filter((n) => !notesBox.value.includes(n));
     if (fresh.length) {
@@ -13626,8 +13630,8 @@ function wireContract(ev, { $, showHotelHint, draftId = null, hotelId = null }) 
     }
     showHotelHint();
     body.querySelector("#ct-said").innerHTML = said.length
-      ? ev ? `Put in the form: ${esc(said.join(", "))}. Check them below, then press <b>Save changes</b>.`
-        : `Put in the form: ${esc(said.join(", "))}. Now add the <b>title</b> and <b>venue</b>, choose the board members, and press <b>Create event</b>.`
+      ? ev ? `Copied into the boxes: ${esc(said.join(", "))}. Check them below, then press <b>Save changes</b>.`
+        : `Copied into the boxes: ${esc(said.join(", "))}. Now add the <b>title</b> and <b>venue</b>, choose the board members, and press <b>Create event</b>.`
       : "Nothing new to put in — the form already has these.";
     // On a new event the hotel section is where most of it went; open it so it can be checked.
     if (!ev) {
