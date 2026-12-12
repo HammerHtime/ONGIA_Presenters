@@ -138,6 +138,7 @@ function drawSow(doc, { event, sow, kind, logo }) {
   sums.push(["ONGIA SERVICE FEE", t.fee]);
   if (t.deposit > 0) sums.push(["DEPOSIT PAID", -t.deposit], ["NEW SUBTOTAL", t.newSubtotal, "bold"]);
   for (const x of t.taxes) sums.push([`${x.name} (${x.rate}%)`, x.amount]);
+  if (t.credit > 0) sums.push([`LESS CREDIT${t.creditNote ? `: ${t.creditNote.toUpperCase()}` : ""}`, -t.credit]);
   room(14 + sums.length * 18 + 80);
   doc.rect(M, y + 4, BODY, 8).fill(GOLD);
   y += 16;

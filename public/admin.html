@@ -8949,7 +8949,8 @@ function sowSums(sow, which) {
   const subtotal = r2(lines.reduce((n, l) => n + l.amount, 0) + other), fee = r2(subtotal * 0.2), deposit = r2(numOrNull(sow.deposit) ?? 0);
   const newSubtotal = r2(subtotal + fee - deposit), base = sow.taxBase === "subtotal" ? subtotal : r2(subtotal + fee);
   const taxes = sow.taxes.map((t) => ({ name: t.name, rate: Number(t.rate) || 0, amount: r2(base * (Number(t.rate) || 0) / 100) }));
-  return { lines, other, subtotal, fee, deposit, newSubtotal, taxes, total: r2(newSubtotal + taxes.reduce((n, t) => n + t.amount, 0)) };
+  const credit = which === "actual" ? r2(Math.max(0, numOrNull(sow.credit?.amount) ?? 0)) : 0;
+  return { lines, other, subtotal, fee, deposit, newSubtotal, taxes, credit, total: r2(newSubtotal + taxes.reduce((n, t) => n + t.amount, 0) - credit) };
 }
 /** What was typed in a dollar box ("$1,234.50", "1234.5", "1 234") as a number; null when there is nothing usable. */
 const moneyNum = (v) => {
@@ -9219,7 +9220,9 @@ function wireSow(ev, S, { onSums = null } = {}) {
           <div id="sw-taxes">${sow.taxes.map((t, i) => `<div class="row" data-t="${i}"><input class="tx-name" value="${esc(t.name)}" aria-label="Tax name"><span class="swrate"><input class="tx-rate" type="text" inputmode="decimal" autocomplete="off" value="${t.rate}" aria-label="Tax rate, per cent"><span>%</span></span><button class="mini ghost" data-txrm="${i}" title="Remove">✕</button></div>`).join("")}</div>
           <button class="mini" id="sw-addtax" style="margin-top:8px">Add a tax line</button>
           <div class="field" style="margin-top:12px"><label for="sw-base">Tax is worked out on</label><select id="sw-base"><option value="subtotal+fee"${sow.taxBase !== "subtotal" ? " selected" : ""}>The subtotal plus ONGIA's fee</option><option value="subtotal"${sow.taxBase === "subtotal" ? " selected" : ""}>The subtotal only</option></select></div>
-          <div class="field"><label for="sw-dep">Deposit paid</label><input id="sw-dep" class="money" type="text" inputmode="decimal" autocomplete="off" value="${sow.deposit ? usd(sow.deposit) : ""}" placeholder="$0.00"></div></div>
+          <div class="field"><label for="sw-dep">Deposit paid</label><input id="sw-dep" class="money" type="text" inputmode="decimal" autocomplete="off" value="${sow.deposit ? usd(sow.deposit) : ""}" placeholder="$0.00"></div>
+          <div class="field"><label for="sw-cred">Credit to RBH <small>(invoice only, after tax)</small></label><input id="sw-cred" class="money" type="text" inputmode="decimal" autocomplete="off" value="${sow.credit?.amount ? usd(sow.credit.amount) : ""}" placeholder="$0.00">
+            <input id="sw-crednote" maxlength="80" value="${esc(sow.credit?.note ?? "")}" placeholder="What it's for, e.g. tax overcharged on ITP-2026-002" style="margin-top:6px"></div></div>
         <div><div class="swsums${act ? "" : " noact"}" id="sw-sums"></div><div class="profit" id="sw-profit"></div></div>
       </div>
       <div class="swwhy" id="sw-why" hidden><b id="sw-whyhead"></b>
@@ -9250,6 +9253,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
     sow.internal = [...body.querySelectorAll("#sw-internal .introw[data-int]")].map((r) => ({ id: (sow.internal ?? [])[+r.dataset.int]?.id, name: r.querySelector(".in-name").value,
       planned: moneyNum(r.querySelector(".in-plan").value), paid: moneyNum(r.querySelector(".in-paid").value) }));
     sow.taxBase = $("sw-base").value; sow.deposit = moneyNum($("sw-dep").value) ?? 0;
+    sow.credit = (moneyNum($("sw-cred").value) ?? 0) > 0 ? { amount: moneyNum($("sw-cred").value), note: $("sw-crednote").value.trim() } : null;
     sow.increaseReason = $("sw-reason").value;
     if ($("sw-oth")) sow.otherActual = moneyNum($("sw-oth").value);
   };
@@ -9317,6 +9321,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
       ${row("Subtotal", usd(est.subtotal), usd(act.subtotal), "bold")}${row("ONGIA service fee (20%)", usd(est.fee), usd(act.fee))}
       ${est.deposit || act.deposit ? row("Deposit paid", `(${usd(est.deposit)})`, `(${usd(act.deposit)})`) + row("New subtotal", usd(est.newSubtotal), usd(act.newSubtotal), "bold") : ""}
       ${est.taxes.map((t, i) => row(`${esc(t.name)} (${t.rate}%)`, usd(t.amount), usd(act.taxes[i].amount))).join("")}
+      ${act.credit ? row("Less credit to RBH", "–", `(${usd(act.credit)})`) : ""}
       ${row("TOTAL BALANCE DUE", usd(est.total), usd(act.total), "tot")}</tbody></table>`;
     const o = over(), box = $("sw-why");
     box.hidden = !o.over;
@@ -9371,7 +9376,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
     // a line up twice quickly on the VIP event's SOW traded two lines' ids, and receipts are filed by line id).
     const named = (rows) => (rows ?? []).filter((l) => String(l.name ?? "").trim());
     const sentLines = named(sow.lines), sentInternal = named(sow.internal);
-    const out = await api(q, { method: "PUT", body: JSON.stringify({ program: sow.program, lines: sow.lines, taxes: sow.taxes, taxBase: sow.taxBase, deposit: sow.deposit, invoiceDate: sow.invoiceDate, dueDate: sow.dueDate, increaseReason: sow.increaseReason, otherActual: sow.otherActual ?? null, internal: sow.internal ?? [], stipendRows: sow.stipendRows ?? {} }) }).catch((x) => { dirty = true; throw x; });
+    const out = await api(q, { method: "PUT", body: JSON.stringify({ program: sow.program, lines: sow.lines, taxes: sow.taxes, taxBase: sow.taxBase, deposit: sow.deposit, credit: sow.credit ?? null, invoiceDate: sow.invoiceDate, dueDate: sow.dueDate, increaseReason: sow.increaseReason, otherActual: sow.otherActual ?? null, internal: sow.internal ?? [], stipendRows: sow.stipendRows ?? {} }) }).catch((x) => { dirty = true; throw x; });
     if (quiet) {
       // Saved as you go: what is on the screen stays as typed (a line still being named isn't kept by the server yet);
       // each named line and row takes the id the server gave it, so the next save is the same line, not a new one.

@@ -1,0 +1,41 @@
+// A credit to RBH on an invoice (Andrew 12 Dec 2026: $6,591 of tax overcharged on September 2026's ITP, credited on the
+// first invoice of 2027). Invoice only, after tax; no fee or tax on it; profit untouched; on the PDF.
+const REPO = new URL("../../", import.meta.url).pathname;
+process.env.ADMIN_KEY = "testkey";
+const F = REPO + "netlify/functions/";
+const events = (await import(F + "events.mjs")).default;
+const sowFn = (await import(F + "sow.mjs")).default;
+const roster = (await import(F + "roster.mjs")).default;
+const { totals, profit } = await import(F + "lib/sow.mjs");
+import { execFileSync } from "node:child_process";
+import { writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+const pdfText = (buf) => { const d = mkdtempSync(path.join(tmpdir(), "pdf-")); writeFileSync(path.join(d, "x.pdf"), buf); return execFileSync("pdftotext", ["-layout", path.join(d, "x.pdf"), "-"]).toString(); };
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { if (c) { pass++; console.log("  ok  ", n); } else { fail++; console.log("  FAIL", n, x); } };
+const sow = { lines: [{ id: "a", type: "fixed", estimate: 10000 }], taxes: [{ name: "GST", rate: 5 }], taxBase: "subtotal+fee", deposit: 0, credit: { amount: 6591, note: "tax overcharged on ITP-2026-002" } };
+const est = totals(sow, "estimate"), act = totals(sow, "actual");
+ok("the statement of work doesn't show the credit", est.credit === 0 && est.total === 12600);
+ok("the invoice takes it off after tax: $12,000 + $600 GST − $6,591 = $6,009", act.credit === 6591 && act.taxTotal === 600 && act.total === 6009, JSON.stringify(act));
+ok("profit is untouched by it", profit(sow, "actual").profit === profit({ ...sow, credit: null }, "actual").profit);
+
+const H = { "x-admin-key": "testkey", "content-type": "application/json" };
+const call = async (h, url, method = "GET", body) => { const r = await h(new Request("http://localhost" + url, { method, headers: H, body: body ? JSON.stringify(body) : undefined })); const ct = r.headers.get("content-type") ?? ""; return { status: r.status, res: r, ...(ct.includes("json") ? await r.json() : {}) }; };
+await call(roster, "/api/roster");
+const ev = (await call(events, "/api/events", "POST", { title: "ITP Feb", city: "Montreal", dayOne: "2027-02-08", lastDay: "2027-02-12", invite: false, kind: "rbh", province: "QC", invoicePrefix: "itp", presenters: [], board: [{ name: "Andrew Hammond", email: "president@ongia.ca", lead: true }] })).event;
+await call(sowFn, `/api/sow?event=${ev.id}&create=1`, "POST", { from: "standard" });
+let r = await call(sowFn, `/api/sow?event=${ev.id}`);
+await call(sowFn, `/api/sow?event=${ev.id}`, "PUT", { program: r.sow.program, lines: r.sow.lines, taxes: r.sow.taxes, taxBase: r.sow.taxBase, deposit: 0, credit: { amount: 6591, note: "Tax overcharged on ITP-2026-002" } });
+r = await call(sowFn, `/api/sow?event=${ev.id}`);
+ok("saved with the event's statement of work", r.sow.credit?.amount === 6591 && /ITP-2026-002/.test(r.sow.credit.note));
+await call(sowFn, `/api/sow?event=${ev.id}`, "PUT", { program: r.sow.program, lines: r.sow.lines, taxes: r.sow.taxes, taxBase: r.sow.taxBase, deposit: 0 });
+ok("saving without touching it keeps it", (await call(sowFn, `/api/sow?event=${ev.id}`)).sow.credit?.amount === 6591);
+const inv = await call(sowFn, `/api/sow?event=${ev.id}&doc=invoice`);
+const txt = pdfText(Buffer.from(await inv.res.arrayBuffer()));
+ok("the invoice PDF shows LESS CREDIT with what it's for, in brackets", /LESS CREDIT: TAX OVERCHARGED ON ITP-2026-002\s+\(\$6,591\.00\)/.test(txt), txt.split("\n").filter((l) => /CREDIT|TOTAL/.test(l)).join(" / "));
+const sowPdf = pdfText(Buffer.from(await (await call(sowFn, `/api/sow?event=${ev.id}&doc=sow`)).res.arrayBuffer()));
+ok("the statement of work PDF doesn't", !/CREDIT/.test(sowPdf));
+await call(events, `/api/events?id=${ev.id}`, "DELETE");
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
