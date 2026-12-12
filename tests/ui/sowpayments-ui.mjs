@@ -42,6 +42,13 @@ await p.locator("#sw-pay").screenshot({ path: D + "sowpayments-phone.png" });
 ok("saved on the server", (await api(`/api/sow?event=${ev.id}`)).sow.payments?.length === 1);
 await p.click("#sp-toggle"); await p.fill("#sp-amt", "7000"); await p.click("#sp-add"); await p.waitForTimeout(2000);
 ok("paid in full: the SOW now says Paid", (await api(`/api/sow?event=${ev.id}`)).sow.status === "paid");
+// A credit to RBH (Andrew 12 Dec 2026): typed under Deposit paid, it comes off the invoice's total after tax.
+await openSow();
+await p.fill("#sw-cred", "6591"); await p.fill("#sw-crednote", "Tax overcharged on ITP-2026-002"); await p.locator("#sw-crednote").blur(); await p.waitForTimeout(400);
+const sums = await p.locator("#sw-sums").innerText();
+ok("the credit shows on the invoice side, in brackets, and the balance drops by it", /Less credit to RBH[\s\S]*\(\$6,591\.00\)/.test(sums) && /TOTAL BALANCE DUE[\s\S]*\$5,409\.00/.test(sums), sums);
+await p.locator(".swbottom").screenshot({ path: D + "sowcredit-phone.png" });
+ok("nothing scrolls sideways with the credit", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 ok("no errors", !errs.length, errs.join(" | "));
 await b.close();
 await fetch(`${S}/api/events?id=${ev.id}`, { method: "DELETE", headers: H }).catch(() => {});

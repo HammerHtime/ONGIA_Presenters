@@ -332,6 +332,8 @@ export default async (req) => {
       taxes: body.taxes === undefined ? sow.taxes : cleanTaxes(body.taxes),
       taxBase: body.taxBase === "subtotal" ? "subtotal" : "subtotal+fee",
       deposit: money(Math.max(0, Number(body.deposit) || 0)),
+      // A credit to RBH, on the invoice only (Andrew 12 Dec 2026).
+      credit: body.credit === undefined ? (sow.credit ?? null) : (Number(body.credit?.amount) > 0 ? { amount: money(Number(body.credit.amount)), note: text(body.credit.note, 80) } : null),
       invoiceDate: /^\d{4}-\d{2}-\d{2}$/.test(text(body.invoiceDate, 10)) ? text(body.invoiceDate, 10) : "",
       dueDate: /^\d{4}-\d{2}-\d{2}$/.test(text(body.dueDate, 10)) ? text(body.dueDate, 10) : "",
       // What the invoice shows under Other: blank means "what the receipts under Other add up to".

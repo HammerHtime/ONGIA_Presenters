@@ -109,7 +109,10 @@ export function totals(sow, which = "estimate") {
   const base = sow.taxBase === "subtotal" ? subtotal : money(subtotal + fee);
   const taxes = (sow.taxes ?? []).map((t) => ({ name: t.name, rate: Number(t.rate) || 0, amount: money(base * (Number(t.rate) || 0) / 100) }));
   const taxTotal = money(taxes.reduce((n, t) => n + t.amount, 0));
-  return { lines, other, subtotal, fee, deposit, newSubtotal, taxBase: base, taxes, taxTotal, total: money(newSubtotal + taxTotal) };
+  // A credit owed to RBH from an earlier invoice (Andrew 12 Dec 2026: tax overcharged on September 2026's ITP, credited
+  // on the first invoice of 2027). On the invoice only, after tax: it isn't a cost and has no tax or fee on it.
+  const credit = which === "actual" ? money(Math.max(0, num(sow.credit?.amount) ?? 0)) : 0;
+  return { lines, other, subtotal, fee, deposit, newSubtotal, taxBase: base, taxes, taxTotal, credit, creditNote: credit ? String(sow.credit?.note ?? "") : "", total: money(newSubtotal + taxTotal - credit) };
 }
 
 /** A first guess at the province from the city, so the tax line starts right; the desk always shows it to be changed. */
