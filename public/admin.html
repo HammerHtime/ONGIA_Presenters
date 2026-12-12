@@ -9321,7 +9321,7 @@ function wireSow(ev, S, { onSums = null } = {}) {
       ${row("Subtotal", usd(est.subtotal), usd(act.subtotal), "bold")}${row("ONGIA service fee (20%)", usd(est.fee), usd(act.fee))}
       ${est.deposit || act.deposit ? row("Deposit paid", `(${usd(est.deposit)})`, `(${usd(act.deposit)})`) + row("New subtotal", usd(est.newSubtotal), usd(act.newSubtotal), "bold") : ""}
       ${est.taxes.map((t, i) => row(`${esc(t.name)} (${t.rate}%)`, usd(t.amount), usd(act.taxes[i].amount))).join("")}
-      ${act.credit ? row("Less credit to RBH", "–", `(${usd(act.credit)})`) : ""}
+      ${act.credit ? (showAct ? row("Less credit to RBH", "–", `(${usd(act.credit)})`) : row(`Less credit to RBH <small style="font-weight:400">(on the final invoice, not this SOW)</small>`, `<span style="color:var(--ink-mid)">(${usd(act.credit)})</span>`, "")) : ""}
       ${row("TOTAL BALANCE DUE", usd(est.total), usd(act.total), "tot")}</tbody></table>`;
     const o = over(), box = $("sw-why");
     box.hidden = !o.over;
