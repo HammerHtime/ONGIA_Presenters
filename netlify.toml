@@ -1,6 +1,9 @@
 [build]
   publish = "public"
   functions = "netlify/functions"
+  # A commit that changes only notes and docs skips the build (each production deploy costs 15 Netlify credits;
+  # Andrew, 13 Dec 2026). The script says what counts as notes and docs.
+  ignore = "bash scripts/netlify-ignore.sh"
 
 [functions]
   node_bundler = "esbuild"

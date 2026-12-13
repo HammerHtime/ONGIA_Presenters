@@ -16,11 +16,31 @@ shown to do what was asked. Every change:
    renders; for a PDF change it means opening the produced PDF; for a mail change
    it means reading the produced message.
 4. **Check it on production against real records**, not just locally. A deploy
-   marker turning green is not evidence the feature works.
+   marker turning green is not evidence the feature works. This step waits
+   until Andrew has asked for the change to be published (next section); until
+   then, check with `scripts/dev-mirror.mjs` against real records and say
+   plainly that the change is ready but not live.
 5. Report what was actually observed. If a step could not be run, say so.
 
 Never report something as fixed on the strength of a local test plus a
 successful deploy.
+
+## Publish only when Andrew says so (Andrew, 13 Dec 2026)
+
+Every production deploy costs 15 Netlify credits, and the plan has 3,000 a
+month. Merging each change to `main` as it was finished (203 in 30 days) used
+the whole month up. So:
+
+- Commit to the working branch and leave it there. Do **not** merge a pull
+  request, push to `main`, or run a production deploy until Andrew says to
+  publish ("publish", "ship it", "go live").
+- When he does, merge everything that is waiting in **one** go, so it is one
+  deploy, then do the production check (step 4 above) and report it.
+- Branch deploys and deploy previews cost nothing; use them freely.
+- Commits that change only notes and docs (top-level `*.md`, `docs/`,
+  `newsroom/NIGHTLY.md`, `reports/README.md`) skip the Netlify build:
+  `scripts/netlify-ignore.sh`, wired in `netlify.toml`. They go out with the
+  next real build.
 
 ## Own the output, not just the code
 
