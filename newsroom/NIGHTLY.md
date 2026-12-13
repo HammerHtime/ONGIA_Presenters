@@ -72,6 +72,11 @@ For every story (`kind: "brief"` for the library, `kind: "post"` for the top 2):
   sentencing, warrant, good news), `people` (youth, adult, victims: categories only).
 - `facts`: every factual statement (numbers, dates, places, agencies, charges, laws, comparisons) with `sourceName` and
   `sourceUrl` where you read it; `kind` one of number, date, place, agency, charge, law, comparison, other; ids f1, f2…
+  The words of the fact go in **`statement`** (not `text`), and the checker's result in `verdict` (`confirmed`,
+  `corrected` or `removed`) with `corrected` holding the fixed wording. One fact looks like:
+  `{ "id": "f1", "statement": "Police seized 25 firearms and charged two men.", "kind": "number", "sourceName": "Winnipeg Police Service", "sourceUrl": "https://…", "verdict": "confirmed" }`.
+  Every figure on the image or in a caption must appear in a confirmed fact, as a figure or a word ("two" covers "2").
+  A year on the image (in a label too) needs a fact that states that year.
 - `source`: `{ name, url, official, published }`: the page you wrote from (the agency's release when you found it);
   `published` is the release's own date, `YYYY-MM-DD` (it goes on the image).
 - `namesInSources`: every person named in your sources (the desk checks none reaches the text).

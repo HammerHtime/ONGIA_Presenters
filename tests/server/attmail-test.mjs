@@ -112,16 +112,19 @@ ok("a bounce notice's address is found, not ours or Microsoft's", JSON.stringify
 const ev = await (await import(F + "lib/store.mjs")).getEvent("ngs");
 ok("which email bounced is told from the subject", kindOfBounce("Undeliverable: Welcome to the Summit", ev) === "welcome" && kindOfBounce(`Undeliverable: ${ev.reply.subject.replace(/\{[^}]+\}/g, "Summit")}`, ev) === "reply");
 const later = new Date(Date.now() + 5 * 60000).toISOString();
+// Bounces are looked for on events that ended in the last 30 days; the summit above ended 12 Nov 2026, so the scan reads
+// the inbox as of a week later (a real clock broke this test on 13 Dec 2026).
+const SCAN_NOW = new Date(Date.parse(`${days[3]}T12:00:00Z`) + 7 * 86400e3);
 const page = { value: [
   { id: "n1", subject: "Undeliverable: Welcome to the Summit", from: { emailAddress: { name: "Microsoft Outlook", address: "postmaster@ongia.ca" } }, receivedDateTime: later,
     body: { content: "<p>Your message to <b>jay@example.ca</b> couldn't be delivered. jay wasn't found at example.ca.</p>" } },
   { id: "n2", subject: "Re: thanks", from: { emailAddress: { name: "Someone", address: "cam@example.ca" } }, receivedDateTime: later, body: { content: "Thanks! cam@example.ca" } },
 ] };
-const out = await scanBounces({ force: true, get: async () => page, mailbox: "ongiaspeakers@ongia.ca" });
+const out = await scanBounces({ force: true, now: SCAN_NOW, get: async () => page, mailbox: "ongiaspeakers@ongia.ca" });
 w = (await call("&kind=welcome")).body.people;
 ok("a bounce is marked on that person's welcome letter", out.marked === 1 && w.find((p) => p.email === "jay@example.ca").trouble?.kind === "bounced" && /couldn't be delivered|wasn't found/.test(w.find((p) => p.email === "jay@example.ca").trouble.why), JSON.stringify(out));
 ok("an ordinary reply isn't taken for a bounce", !w.find((p) => p.email === "cam@example.ca").trouble);
-await scanBounces({ force: true, get: async () => page, mailbox: "ongiaspeakers@ongia.ca" });
+await scanBounces({ force: true, now: SCAN_NOW, get: async () => page, mailbox: "ongiaspeakers@ongia.ca" });
 ok("reading the same notice again changes nothing", (await getAttendees("ngs")).people.filter((p) => p.mailTrouble?.welcome).length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
