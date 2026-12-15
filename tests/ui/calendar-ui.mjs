@@ -78,6 +78,19 @@ await p.locator(".calmain").screenshot({ path: D + "calendar-month.png" });
 await bar.count();
 await p.close();
 
+// Andrew, 15 Dec 2026: an event with no signed contract is boxed as tentative; once the contract is signed, a tick.
+p = await open(1440, 1000, { cal: "year" });
+ok("Year: an event whose contract isn't signed is tentative, boxed in yellow", await row(p, `Summit ${T}`).locator(".ybar.tent").count() === 1 && /Tentative, no signed contract/.test(await row(p, `Summit ${T}`).locator(".ybar").getAttribute("title")));
+ok("…a conference is neither", await row(p, `Alberta Chiefs ${T}`).locator(".ybar.tent, .ybar.ok").count() === 0);
+ok("…the legend says what the box and the tick mean", /Tentative, no signed contract\./.test(await p.locator("body").innerText()) && /Confirmed\./.test(await p.locator("body").innerText()));
+await p.close();
+{ const e = (await api("/api/events")).events.find((x) => x.title === `RBH Week ${T}`);
+  const job = (e?.tasks ?? []).find((t) => /^contract signed/i.test(t.what ?? ""));
+  if (job) await api(`/api/tasks?event=${e.id}&id=${job.id}`, { method: "PUT", body: JSON.stringify({ done: true }) });
+  p = await open(1440, 1000, { cal: "year" });
+  ok("Year: once its Contract signed job is done, the event is confirmed: a tick, no box", !!job && await row(p, `RBH Week ${T}`).locator(".ybar.ok").count() === 1 && await row(p, `RBH Week ${T}`).locator(".yname .cok").count() === 1, JSON.stringify(e?.tasks?.map((t) => t.what)));
+  await p.screenshot({ path: new URL("calendar-tentative.png", import.meta.url).pathname, fullPage: false });
+  await p.close(); }
 // List, and a phone opening on the list.
 p = await open(390, 844, {});
 ok("phone: opens on the List, every item with its dates and first names", await p.locator(".calseg .on").innerText() === "List" && /Apr 11–13/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()) && /Andrew/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()));

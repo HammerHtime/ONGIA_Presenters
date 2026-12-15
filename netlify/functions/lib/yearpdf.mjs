@@ -17,6 +17,7 @@ const ASSETS = ASSET_DIRS.find((d) => existsSync(path.join(d, "ongia-logo-taglin
 
 const W = 792, H = 612, MX = 32, TOP = 28;
 const NAVY = "#1a2f5e", NAVY_DEEP = "#0e1a35", GOLD = "#b8922a", INK = "#0e1a35", GREY = "#6b6f78", LINE = "#d9d4c4", LINE2 = "#e6e1d3";
+const TENT = "#e0a800", OKC = "#2e7d4f";
 const KIND = { ongia: { bg: NAVY, fg: "#ffffff" }, rbh: { bg: "#1f6f6a", fg: "#ffffff" }, ext: { bg: GOLD, fg: "#1c1608" },
   // My own dates, outside ONGIA (Andrew, 15 Dec 2026): on my copy only, in a colour of their own.
   mine: { bg: "#7a6a8e", fg: "#ffffff" } };
@@ -28,12 +29,19 @@ const DAY = 86400000;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const ms = (s) => Date.parse(`${s}T00:00:00Z`);
 
+/**
+ * Confirmed or tentative (Andrew, 15 Dec 2026: "if the event does not have a signed contract … box the event in a
+ * dashed line or a yellow line … tentative, not confirmed"). Confirmed is what the desk's Hotel column already calls
+ * Confirmed: the event's "Contract signed" job ticked done, or marked not needed.
+ */
+export const confirmedEvent = (e) => (e?.tasks ?? []).some((t) => /^contract signed/i.test(t?.what ?? "") && (t.done || t.na));
 /** Everything on the calendar: events (not practice ones, not projects) and the conferences. */
 export function calendarItems(events, confs = []) {
   const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ""));
   const first = (n) => String(n ?? "").trim().split(/\s+/)[0];
   return [
     ...events.filter((e) => ok(e.dayOne) && !e.practice && !e.project).map((e) => ({ kind: e.kind === "rbh" ? "rbh" : "ongia", title: String(e.title ?? ""),
+      status: confirmedEvent(e) ? "confirmed" : "tentative",
       place: String(e.city ?? "").replace(/,\s*[A-Z]{2}$/, ""), from: e.dayOne, to: ok(e.lastDay) && e.lastDay >= e.dayOne ? e.lastDay : e.dayOne,
       who: [...(e.board ?? [])].sort((a, b) => !!b.lead - !!a.lead).map((m) => first(m.name || String(m.email ?? "").split("@")[0])).filter(Boolean) })),
     ...confs.filter((c) => ok(c.from)).map((c) => ({ kind: "ext", title: String(c.title ?? ""), place: String(c.place ?? ""), from: c.from, to: ok(c.to) && c.to >= c.from ? c.to : c.from, who: [] })),
@@ -138,10 +146,18 @@ function drawMonth(doc, { year, m, items, schedule, logo, printed }) {
   };
   key(KIND.ongia.bg, "ONGIA-led"); key(KIND.rbh.bg, "RBH"); key(KIND.ext.bg, "External conference");
   if (items.some((i) => i.kind === "mine")) key(KIND.mine.bg, "My own");
+  if (items.some((i) => i.status)) {
+    fx += 6; doc.save().lineWidth(1.2).strokeColor(TENT).dash(2, { space: 1.5 }).roundedRect(fx + 0.6, fy - 0.4, 7.8, 7.8, 1.5).stroke().undash().restore();
+    doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text("Tentative, no signed contract", fx + 12, fy, { lineBreak: false }); fx += 12 + doc.widthOfString("Tentative, no signed contract") + 12;
+    doc.circle(fx + 4.5, fy + 3.5, 4.2).fill(OKC);
+    doc.lineWidth(1.1).strokeColor("#ffffff").lineJoin("round").lineCap("round").moveTo(fx + 2.5, fy + 3.6).lineTo(fx + 4, fy + 5.1).lineTo(fx + 6.6, fy + 2).stroke();
+    doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text("Confirmed", fx + 12, fy, { lineBreak: false }); fx += 12 + doc.widthOfString("Confirmed") + 12;
+  }
   if (schedule?.pattern) { fx += 14; key(SHIFT.D.bg, "Days", SHIFT.D.fg, "D"); key(SHIFT.N.bg, "Nights", SHIFT.N.fg, "N"); key(SHIFT.O.bg, "Off", SHIFT.O.fg, "O");
     fx += 6; doc.roundedRect(fx + 0.8, fy - 0.2, 7.4, 7.4, 1.5).lineWidth(1.6).strokeColor(CLASH).stroke();
     doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text("On a day I work", fx + 12, fy, { lineBreak: false }); }
-  doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text(`ONGIA Briefing Room${printed ? ` · printed ${printed}` : ""} · page ${m + 1} of 12`, MX, fy, { width: W - MX * 2, align: "right", lineBreak: false });
+  // On its own line under the key, which grew with the tentative and confirmed marks (15 Dec 2026).
+  doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text(`ONGIA Briefing Room${printed ? ` · printed ${printed}` : ""} · page ${m + 1} of 12`, MX, fy + 11, { width: W - MX * 2, align: "right", lineBreak: false });
 }
 
 const TITLE = 8, SUB = 7;
@@ -172,7 +188,26 @@ function drawBar(doc, x, gx, cw, y, h, mStart, mEnd, clash = false) {
       if (!x.more) doc.moveTo(R, T).lineTo(R, B).stroke();
     }
   }
-  const tw = w - 10;
+  // Tentative: a dashed yellow box just outside the bar. Confirmed: a green tick in its top-right corner.
+  if (x.i.status === "tentative") {
+    const o = 1.6;
+    doc.lineWidth(1.4).strokeColor(TENT).dash(3, { space: 2 });
+    if (!x.cont && !x.more) doc.roundedRect(left - o, y - o, w + o * 2, h + o * 2, 4).stroke();
+    else {
+      const L = left - (x.cont ? 0 : o), R = right + (x.more ? 0 : o), T = y - o, B = y + h + o;
+      doc.moveTo(L, T).lineTo(R, T).stroke(); doc.moveTo(L, B).lineTo(R, B).stroke();
+      if (!x.cont) doc.moveTo(L, T).lineTo(L, B).stroke();
+      if (!x.more) doc.moveTo(R, T).lineTo(R, B).stroke();
+    }
+    doc.undash();
+  }
+  const tick = x.i.status === "confirmed" && !x.cont;
+  if (tick) {
+    const cx = right - 7.5, cy = y + 7.5;
+    doc.circle(cx, cy, 4.6).fill(OKC);
+    doc.lineWidth(1.2).strokeColor("#ffffff").lineJoin("round").lineCap("round").moveTo(cx - 2.2, cy + 0.1).lineTo(cx - 0.6, cy + 1.7).lineTo(cx + 2.3, cy - 1.6).stroke();
+  }
+  const tw = w - 10 - (tick ? 11 : 0);
   doc.font("Helvetica-Bold").fontSize(TITLE).fillColor(c.fg);
   const th = Math.min(doc.heightOfString(x.i.title, { width: tw }), TITLE * 1.2 * 2);
   doc.text(x.i.title, left + 5, y + 3, { width: tw, height: th + 0.5, ellipsis: true, lineGap: 0 });
