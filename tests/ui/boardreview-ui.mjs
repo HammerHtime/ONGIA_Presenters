@@ -214,6 +214,19 @@ ok("sent: back on To review, it says Sent and she's gone from the list; the draf
 await p.screenshot({ path: `${D}boardreview-todo-phone.png`, fullPage: true });
 await p.locator("nav.tabs a", { hasText: "Done" }).click(); await p.waitForTimeout(800);
 ok("Done lists what was sent", /Jacqulyn Taylor/.test(await p.locator("main").innerText()) && /Executive team review/.test(await p.locator("main").innerText()));
+// Andrew, 15 Dec 2026: "I like to be able to reread them after send." A copy stays on the device it was sent from.
+ok("Done has Read for the review sent from this device", await p.locator(".row", { hasText: "Jacqulyn Taylor" }).locator("a", { hasText: "Read" }).count() === 1);
+await p.screenshot({ path: `${D}boardreview-done-phone.png`, fullPage: true });
+await p.locator(".row", { hasText: "Jacqulyn Taylor" }).locator("a", { hasText: "Read" }).click(); await p.waitForTimeout(800);
+text = await p.locator("main").innerText();
+ok("Read shows the ratings and the reason as sent, read-only", /Jacqulyn Taylor · sent/.test(text) && /5 · /.test(text) && /— · Can't judge: We've only worked together by email\./.test(text) && await p.locator("main button, main textarea").count() === 0, text.slice(0, 500));
+await p.screenshot({ path: `${D}boardreview-copy-phone.png`, fullPage: true });
+ok("…the copy is only in this browser", await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ongia-rv-sent:"))));
+ok("no page errors (copy)", p.errs.length === 0, p.errs.join(" | "));
+await p.close();
+p = await open(WIDE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
+await go(p, `#/c/${pid}/done`);
+ok("on another device the review is listed as sent, with no copy and no Read", await p.locator(".row", { hasText: "Jacqulyn Taylor" }).count() === 1 && await p.locator(".row", { hasText: "Jacqulyn Taylor" }).locator("a", { hasText: "Read" }).count() === 0);
 ok("no page errors (peer)", p.errs.length === 0, p.errs.join(" | "));
 await p.close();
 // Reviewing the president: the director questions, then the President's leadership section.
