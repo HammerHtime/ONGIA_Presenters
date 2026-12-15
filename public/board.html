@@ -279,8 +279,8 @@ function todoView(C) {
 function doneView(C) {
   const M = C.mine; if (!M) throw new Error("You aren't in this review.");
   const st = reviewState(C);
-  ROOT.innerHTML = `${cycleHead(C)}<p class="cap">Done · ${st.done.length}</p><div class="card">${st.done.length ? st.done.map((p) => `<div class="row"><span class="n">${esc(p.name)}</span><span class="st ok">Sent ✓</span>${getCopy(C.id, p.key) ? `<a class="mini" href="#/c/${C.id}/copy/${esc(p.key)}">Read</a>` : "<span></span>"}</div>`).join("") : `<div class="row"><span class="n mu">None sent yet.</span><span></span><span></span></div>`}</div>
-    <p class="hint">A sent review can't be changed. Your ratings are stored without your name. Read opens your own copy, kept only on the phone or computer you sent it from.</p>${tabsHtml(C, "done")}`;
+  ROOT.innerHTML = `${cycleHead(C)}<p class="cap">Done · ${st.done.length}</p><div class="card">${st.done.length ? st.done.map((p) => `<div class="row"><span class="n">${esc(p.name)}</span><span class="st ok">Sent ✓</span>${!p.exec ? `<a class="mini" href="#/c/${C.id}/peer/${esc(p.key)}">Read</a>` : getCopy(C.id, p.key) ? `<a class="mini" href="#/c/${C.id}/copy/${esc(p.key)}">Read</a>` : "<span></span>"}</div>`).join("") : `<div class="row"><span class="n mu">None sent yet.</span><span></span><span></span></div>`}</div>
+    <p class="hint">A sent review can't be changed. Your ratings are stored without your name. Read shows what each colleague wrote, and your ratings on the phone or computer you sent them from.</p>${tabsHtml(C, "done")}`;
 }
 function progressView(C) {
   if (!C.progress) throw new Error("Only the committee and the president see the progress.");
@@ -341,12 +341,26 @@ function keepCopy(cid, k, name, sections, written) {
 // A section's answers as they read on screen: "4 · Often", or "— · the reason given".
 const copyItems = (qs, vals, why, S, name) => qs.map((q) => ({ q: q.help ? q.text.replace(/\bthis director\b/, name ?? "this director") : `${q.title}. ${q.text}`,
   a: vals[q.id] === "na" ? `— · Can't judge${why?.[q.id] ? `: ${why[q.id]}` : ""}` : `${vals[q.id]} · ${S?.[vals[q.id]] ?? ""}` }));
+function theirWords(P) {
+  const first = P.name.split(" ")[0];
+  return `<div class="del"><b>What I delivered</b> <i>(${esc(first)}'s own words)</i>\n${P.delivered ? esc(P.delivered) : "<i>No self-review submitted.</i>"}</div>
+    ${P.delivered && P.goals ? `<div class="del"><b>What I did toward the 2026 goals</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.goals)}</div>` : ""}
+    ${P.delivered && P.grew ? `<div class="del"><b>How I helped ONGIA grow</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.grew)}</div>` : ""}`;
+}
+const copyBody = (c) => `${c.sections.map((sec) => `${sec.title ? secHtml(sec.title) : ""}${sec.items.map((i) => `<div class="q"><div class="t">${esc(i.q)}</div><div style="margin-top:6px"><b>${esc(i.a)}</b></div></div>`).join("")}`).join("")}
+    ${(c.written ?? []).filter((w) => w.a).map((w) => `<div class="q"><div class="t">${esc(w.q)}</div><div style="margin-top:6px;white-space:pre-wrap">${esc(w.a)}</div></div>`).join("")}`;
+function sentPeerView(C, k, P) {
+  const c = getCopy(C.id, k);
+  ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="card"><div class="sum"><span><b>${esc(P.name)}</b>${P.president ? " · President" : ""} · <span class="st ok">Sent ✓</span>${c ? ` ${esc(fmt(c.at))}` : ""}</span></div>
+    ${theirWords(P)}
+    ${c ? `${secHtml("Your ratings", "Your copy, kept on this device only.")}${copyBody(c)}` : `<div class="q"><p class="hint">Your ratings went in without your name, so they can only be shown on the phone or computer you sent them from.</p></div>`}
+    </div>`;
+}
 function copyView(C, k) {
   const c = getCopy(C.id, k);
   if (!c) { ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="say">There's no copy of this review on this device. A copy is kept only on the phone or computer it was sent from.</div>`; return; }
   ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="card"><div class="sum"><span><b>${esc(c.name)}</b> · sent ${esc(fmt(c.at))}</span></div>
-    ${c.sections.map((sec) => `${sec.title ? secHtml(sec.title) : ""}${sec.items.map((i) => `<div class="q"><div class="t">${esc(i.q)}</div><div style="margin-top:6px"><b>${esc(i.a)}</b></div></div>`).join("")}`).join("")}
-    ${(c.written ?? []).filter((w) => w.a).map((w) => `<div class="q"><div class="t">${esc(w.q)}</div><div style="margin-top:6px;white-space:pre-wrap">${esc(w.a)}</div></div>`).join("")}
+    ${copyBody(c)}
     </div><p class="hint">Your copy, kept on this device only. The review itself can't be changed.</p>`;
 }
 
@@ -455,17 +469,16 @@ function sentView(C, what) {
 async function peerView(C, k) {
   const P = await api(`?cycle=${C.id}&peer=${k}`);
   const first = P.name.split(" ")[0];
-  if (P.sent && getCopy(C.id, k)) return copyView(C, k);
-  if (P.sent) { ROOT.innerHTML = `${back(`#/c/${C.id}/todo`, "To review")}<div class="say ok">Your review of ${esc(P.name)} is sent. Thank you.</div>`; return; }
+  // Andrew, 15 Dec 2026: after sending, the colleague's own words can be read again, on any device; the ratings
+  // underneath only where a copy was kept (the device it was sent from).
+  if (P.sent) return sentPeerView(C, k, P);
   let draft = {}; try { draft = JSON.parse(store.get(draftKey(C.id, k)) || "{}"); } catch {}
   const vals = { ...(draft.ratings ?? {}) };
   const done = () => P.questions.filter((q) => vals[q.id] !== undefined).length;
   const f = P.facts ?? {};
   ROOT.innerHTML = `${back(`#/c/${C.id}/todo`, "To review")}<div class="card"><div class="sum"><span><b>${esc(P.name)}</b>${P.president ? " · President" : ""} · <span id="count">${done()} of ${P.questions.length}</span></span></div>
     <div class="facts"><b>${esc(f.year)} on the desk:</b> on ${f.on ? `${f.on} event${f.on === 1 ? "" : "s"}` : "no events"}${f.led?.length ? `, led ${f.led.length} (${esc(f.led.join(", "))})` : ""}${f.meetings ? ` · ${esc(f.meetings)} board meetings` : ""}</div>
-    <div class="del"><b>What I delivered</b> <i>(${esc(first)}'s own words)</i>\n${P.delivered ? esc(P.delivered) : "<i>No self-review submitted.</i>"}</div>
-    ${P.delivered && P.goals ? `<div class="del"><b>What I did toward the 2026 goals</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.goals)}</div>` : ""}
-    ${P.delivered && P.grew ? `<div class="del"><b>How I helped ONGIA grow</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.grew)}</div>` : ""}
+    ${theirWords(P)}
     ${(() => { const named = (q) => ({ ...q, text: q.text.replace(/\bthis director\b/, first) });
       const nd = C.questions.director.length, dq = P.questions.slice(0, nd), pq = P.questions.slice(nd);
       return `${secHtml("Director review", RATE_LINE)}${dq.map((q) => qHtml(named(q), vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}${pq.length ? `${secHtml("President's leadership", "In addition to the president's director review.")}${pq.map((q) => qHtml(q, vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}` : ""}`; })()}
