@@ -136,7 +136,9 @@ ok("the event keeps a line saying who was removed, why, and that they were a vol
 ok("an event delete takes the rest with it", (await call(events, `/api/events?id=${ev.id}`, "DELETE")).removedVolunteers === 1 && !(await listVolunteers(ev.id)).length);
 
 console.log("— reminders");
-const ev2 = (await call(events, "/api/events", "POST", { title: "Western Symposium", city: "Calgary", dayOne: "2026-12-01", lastDay: "2026-12-02", board, invite: false, presenters: [] })).event;
+// Always ahead of today: a fixed date stopped the reminders once it passed (this test broke on 12 Dec 2026).
+const ahead = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const ev2 = (await call(events, "/api/events", "POST", { title: "Western Symposium", city: "Calgary", dayOne: ahead(60), lastDay: ahead(61), board, invite: false, presenters: [] })).event;
 const days = (n) => new Date(Date.now() - n * 86400000).toISOString();
 const seed = async (first, extra) => { const rr = await call(volunteers, `/api/volunteers?event=${ev2.id}`, "POST", { invite: false, volunteers: [{ first, last: "Test", email: `${first.toLowerCase()}@example.ca` }] }); const v = await getVolunteer(ev2.id, rr.added[0].id); Object.assign(v, extra); await putVolunteer(v); return v; };
 await seed("Old", { mail: [{ type: "invitation", at: days(8) }] });

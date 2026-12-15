@@ -105,9 +105,26 @@ export function numbersIn(text) {
   }
   return out;
 }
+// A checked source often writes a small number as a word ("two men charged", "Ten guns"), while the image shows it as
+// a figure. Nightly runs of 7-11 Dec 2026 had posts refused for exactly that, so a fact's number words count as figures.
+const WORD_NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+  "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const TENS = { thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+export function wordNumbersIn(text) {
+  const out = [];
+  const t = String(text ?? "").toLowerCase();
+  for (const m of t.matchAll(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\b/g))
+    out.push(String((m[1] === "twenty" ? 20 : TENS[m[1]]) + WORD_NUMBERS.indexOf(m[2])));
+  for (const m of t.matchAll(/\b([a-z]+)\b/g)) {
+    const i = WORD_NUMBERS.indexOf(m[1]);
+    if (i >= 0) out.push(String(i)); else if (TENS[m[1]]) out.push(String(TENS[m[1]]));
+    if (m[1] === "dozen") out.push("12");
+  }
+  return out;
+}
 /** Numbers in the post that no confirmed fact carries: each one is a figure from nowhere, and the draft is refused. */
 export function unsourcedNumbers(texts, facts) {
-  const known = new Set((facts ?? []).filter((f) => f.verdict === "confirmed" || f.verdict === "corrected").flatMap((f) => numbersIn(`${f.statement} ${f.corrected ?? ""}`)));
+  const known = new Set((facts ?? []).filter((f) => f.verdict === "confirmed" || f.verdict === "corrected").flatMap((f) => { const t = `${f.statement} ${f.corrected ?? ""}`; return [...numbersIn(t), ...wordNumbersIn(t)]; }));
   // A scaled figure ("25 million") is sourced if the fact says it either way ("25 million" or "25,000,000").
   const scale = { thousand: 1e3, k: 1e3, million: 1e6, billion: 1e9 };
   for (const k of [...known]) { const [n, s] = k.split(" "); if (s && scale[s]) { known.add(String(Number(n) * scale[s])); known.add(n); } }

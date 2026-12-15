@@ -50,6 +50,13 @@ ok("a statistic with no source is refused", G.unsourcedNumbers(["Gun crime rose 
 ok("the hotline, 24/7, '3D-printed', hashtags and links are not figures", G.unsourcedNumbers(["Call 1-833-900-1010, 24/7. One gun was 3D-printed. #Top10 https://x.ca/2026/11"], facts).length === 0);
 ok("numbered points in a comment are not figures", G.unsourcedNumbers(["So what do we do?\n1. Start early.\n2) Mentor.\n10. Real exits."], facts).length === 0);
 ok("'$25-million' with a hyphen is the same as '$25 million'", G.unsourcedNumbers(["More than $25-million in pouches, about 25 million in all."], facts).length === 0);
+// Nightly runs 7-11 Dec 2026: posts refused because the source wrote "two men" or "Ten" and the image showed 2 or 10.
+{
+  const words = [{ id: "w1", statement: "Ten firearms were seized and two men and twenty-five women were charged; a dozen rounds", verdict: "confirmed" }];
+  ok("a number the source writes as a word covers the figure on the image (two = 2, Ten = 10, twenty-five = 25, dozen = 12)", G.unsourcedNumbers(["2", "10 guns", "25", "12"], words).length === 0, JSON.stringify(G.unsourcedNumbers(["2", "10 guns", "25", "12"], words)));
+  ok("…but a figure no fact carries, in words or digits, is still refused", G.unsourcedNumbers(["4 charged"], words).join() === "4");
+  ok("…and a number word in an unchecked fact does not count", G.unsourcedNumbers(["2"], [{ statement: "two men", verdict: null }]).join() === "2");
+}
 ok("a statement that was never checked refuses the draft", G.refusals({ texts: [], facts: [{ id: "f9", statement: "x", kind: "other" }] }).some((w) => /never checked/.test(w)));
 
 console.log("— the law only from a government page");
@@ -149,6 +156,11 @@ ok("a third post is refused: two a night", third.status === 422 && third.refused
 const b = { kind: "brief", type: "drugs", city: "Winnipeg", province: "MB", headline: "Fentanyl seized in Winnipeg traffic stop", summary: "Police seized fentanyl and 2 adults were charged.", commentary: "ONGIA thinks this matters a great deal.", connections: [{ text: "Same kind of seizure in Brampton this week", storyId: "x" }], source: { name: "Winnipeg Police Service", url: "https://www.winnipeg.ca/police/news/1", official: true }, facts: [{ ...facts2[1], sourceUrl: "https://www.winnipeg.ca/police/news/1" }, { id: "f3", statement: "Fentanyl was seized in Winnipeg", kind: "place", sourceName: "WPS", sourceUrl: "https://www.winnipeg.ca/police/news/1", verdict: "confirmed" }], keywords: { where: ["Winnipeg"], agency: ["Winnipeg Police Service"], crime: ["drugs"], specifics: ["fentanyl"], outcome: ["charges"], people: ["adult"] } };
 const okBrief = await send(b);
 ok("a brief (library only) is kept without captions or an image", okBrief.status === 200 && !okBrief.image && (await N.getStory(okBrief.id)).kind === "brief");
+// The writer sent facts as `text` on every night from 6 to 12 Dec 2026 and each post was refused once; the desk now reads it.
+{
+  const asText = await send({ ...b, headline: "Cocaine seized in Brandon", source: { ...b.source, url: "https://www.winnipeg.ca/police/news/2" }, facts: b.facts.map(({ statement, ...f }) => ({ ...f, sourceUrl: "https://www.winnipeg.ca/police/news/2", text: statement })) });
+  ok("facts sent under `text` instead of `statement` are read, and the story is kept", asText.status === 200 && (await N.getStory(asText.id)).facts.every((f) => f.statement), JSON.stringify(asText));
+}
 ok("the desk fills in what the writer left out: province in full, crime type, official agency", (() => { const x = N.fillKeywords({ city: "Laval", province: "QC", country: "Canada", type: "tobacco", source: { official: true, name: "Sûreté du Québec" }, keywords: { where: ["Laval"], agency: [], crime: [], specifics: [], outcome: [], people: [] } }); return x.keywords.where.join() === "Laval,Quebec,Canada" && x.keywords.crime.join() === "contraband tobacco" && x.keywords.agency.join() === "Sûreté du Québec"; })());
 ok("a brief keeps no ONGIA view, only its summary, what it connects to and the link", (await N.getStory(okBrief.id)).commentary === "" && (await N.getStory(okBrief.id)).comparisons[0].text.startsWith("Same kind") && (await N.getStory(okBrief.id)).source.url.includes("winnipeg"));
 ok("a brief with a Google News link as its source is refused", (await send({ ...b, headline: "Another brief", source: { name: "x", url: "https://news.google.com/rss/articles/CBMi" } })).refused?.some((w) => /Google News/.test(w)));
@@ -186,7 +198,7 @@ ok("a sample night marks nothing covered", ((await getMeta("news:covered")) ?? [
 console.log("— the endpoint");
 ok("another board member (even the VP) is turned away", (await call("", {}, "vp_operations@ongia.ca")).status === 403);
 const home = await (await call("")).json();
-ok("the president sees the settings (off by default), the sources and the nights, with posts counted", home.settings.on === false && home.sources.officialSites.length === 2 && home.nights.some((n) => n.id === q.id && n.posts === 2 && n.picked === 3), JSON.stringify(home.nights).slice(0, 300));
+ok("the president sees the settings (off by default), the sources and the nights, with posts counted", home.settings.on === false && home.sources.officialSites.length === 2 && home.nights.some((n) => n.id === q.id && n.posts === 2 && n.picked === 4), JSON.stringify(home.nights).slice(0, 300));
 const put = await (await call("", { method: "PUT", body: JSON.stringify({ perNight: { articles: 99, posts: 9 }, on: true }) })).json();
 ok("stories a night are kept to 15 at most, posts to 4", put.settings.perNight.articles === 15 && put.settings.perNight.posts === 4);
 await call("", { method: "PUT", body: JSON.stringify({ on: false, perNight: { articles: 10, posts: 2 } }) });
