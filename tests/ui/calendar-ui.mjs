@@ -78,12 +78,44 @@ await p.locator(".calmain").screenshot({ path: D + "calendar-month.png" });
 await bar.count();
 await p.close();
 
+// Andrew, 15 Dec 2026: an event with no signed contract is boxed as tentative; once the contract is signed, a tick.
+p = await open(1440, 1000, { cal: "year" });
+ok("Year: an event whose contract isn't signed is tentative, boxed in yellow", await row(p, `Summit ${T}`).locator(".ybar.tent").count() === 1 && /Tentative, no signed contract/.test(await row(p, `Summit ${T}`).locator(".ybar").getAttribute("title")));
+ok("…a conference is neither", await row(p, `Alberta Chiefs ${T}`).locator(".ybar.tent, .ybar.ok").count() === 0);
+ok("…the legend says what the box and the tick mean", /Tentative, no signed contract\./.test(await p.locator("body").innerText()) && /Confirmed\./.test(await p.locator("body").innerText()));
+await p.close();
+{ const e = (await api("/api/events")).events.find((x) => x.title === `RBH Week ${T}`);
+  const job = (e?.tasks ?? []).find((t) => /^contract signed/i.test(t.what ?? ""));
+  if (job) await api(`/api/tasks?event=${e.id}&id=${job.id}`, { method: "PUT", body: JSON.stringify({ done: true }) });
+  p = await open(1440, 1000, { cal: "year" });
+  ok("Year: once its Contract signed job is done, the event is confirmed: a tick, no box", !!job && await row(p, `RBH Week ${T}`).locator(".ybar.ok").count() === 1 && await row(p, `RBH Week ${T}`).locator(".yname .cok").count() === 1, JSON.stringify(e?.tasks?.map((t) => t.what)));
+  await p.screenshot({ path: new URL("calendar-tentative.png", import.meta.url).pathname, fullPage: false });
+  await p.close(); }
 // List, and a phone opening on the list.
 p = await open(390, 844, {});
 ok("phone: opens on the List, every item with its dates and first names", await p.locator(".calseg .on").innerText() === "List" && /Apr 11–13/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()) && /Andrew/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()));
 await p.locator(".crow", { hasText: `RBH Week ${T}` }).click(); await p.waitForTimeout(1500);
 ok("phone: an event in the list opens it", (await p.locator(".bhead h2").innerText().catch(() => "")).includes(`RBH Week ${T}`));
 ok("phone: no errors, no sideways scroll", !p.errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), p.errs.join(" | "));
+await p.close();
+// Andrew, 15 Dec 2026: his own dates (a family vacation) on his PDF only. Folded to one line, opened to change.
+p = await open(390, 844, {});
+await p.locator("#mydates").scrollIntoViewIfNeeded();
+ok("My own dates: one line, saying they're for his PDF only", /None yet\. Vacations and the like, on your PDF only\./.test(await p.locator("#mydates").innerText()));
+await p.locator("#mydchange").click();
+await p.locator("#mydates [data-t]").first().fill("Family vacation");
+await p.locator("#mydates [data-f]").first().fill(`${Y}-07-12`); await p.locator("#mydates [data-to]").first().fill(`${Y}-07-23`);
+await p.locator("#myd-add").click();
+await p.locator("#mydates [data-t]").nth(1).fill("Cottage");
+await p.locator("#myd-save").click(); await p.waitForTimeout(800);
+ok("…a name with no first day is caught, in words", /Add the first day for "Cottage"/.test(await p.locator("#myd-say").innerText()));
+await p.screenshot({ path: new URL("calendar-mydates.png", import.meta.url).pathname, fullPage: false });
+await p.locator("#mydates [data-rm]").nth(1).click();
+await p.locator("#myd-save").click(); await p.waitForTimeout(800);
+ok("…saved, it folds back to one line naming it", /1 date: Family vacation/.test(await p.locator("#mydates").innerText()));
+ok("phone: no errors, no sideways scroll on the dates card", !p.errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), p.errs.join(" | "));
+await p.locator("#mydchange").click(); await p.locator("#mydates [data-rm]").first().click(); await p.locator("#myd-save").click(); await p.waitForTimeout(600);
+ok("…removing the last one leaves none", /None yet/.test(await p.locator("#mydates").innerText()));
 await p.close();
 await b.close();
 console.log(`\n${pass} passed, ${fail} failed`);
