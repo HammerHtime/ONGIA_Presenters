@@ -60,5 +60,21 @@ ok("signed out: refused", (await call("?year=2027", "GET", null, {})).status ===
 await call("?schedule=1", "PUT", { off: true });
 ok("taken off", (await (await call("?schedule=1")).json()).schedule === null);
 
+// Andrew, 15 Dec 2026: family vacations on the calendar "that I only have access to and I can only see".
+console.log("— my own dates");
+ok("none to start", (await (await call("?mydates=1")).json()).dates.length === 0);
+const saved = await (await call("?mydates=1", "PUT", { dates: [{ title: "Family vacation", from: "2027-07-12", to: "2027-07-23" }, { title: "Cottage", from: "2027-08-06" }, { title: "", from: "2027-09-01" }] })).json();
+ok("saved: a nameless one dropped, a one-day one ends the day it starts", saved.dates.length === 2 && saved.dates[1].to === "2027-08-06", JSON.stringify(saved));
+ok("…they're his own: another person has none", (await (await call("?mydates=1", "GET", null, other)).json()).dates.length === 0);
+const pdfOf = async (h) => { const r = await call("?year=2027", "GET", null, h); const f = `${dir}/${Math.random().toString(36).slice(2)}.pdf`; writeFileSync(f, Buffer.from(await r.arrayBuffer())); return execFileSync("pdftotext", ["-layout", f, "-"]).toString(); };
+const mine = await pdfOf(me), theirs = await pdfOf(other);
+ok("his PDF has his dates, with their key", /Family vacation/.test(mine) && /Cottage/.test(mine) && /My own/.test(mine));
+ok("another board member's PDF of the same year has none of them", !/Family vacation|Cottage|My own/.test(theirs));
+ok("…and July still counts only ONGIA's events", !/July[\s\S]{0,200}\b3 events\b/.test(mine));
+const deskKey = { "x-admin-key": "testkey" };
+ok("the desk key naming him can't read his dates, nor put them on a PDF", (await call("?mydates=1&email=president@ongia.ca", "GET", null, deskKey)).status === 400 && !/Family vacation/.test(execFileSync("pdftotext", ["-layout", "-", "-"], { input: Buffer.from(await (await call("?year=2027&email=president@ongia.ca", "GET", null, deskKey)).arrayBuffer()) }).toString()));
+await call("?mydates=1", "PUT", { dates: [] });
+ok("an empty list takes them off", (await (await call("?mydates=1")).json()).dates.length === 0);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -3,6 +3,7 @@ import { json, fail, requireAdmin, adminWho } from "./lib/http.mjs";
 import { listEvents, getMeta, putMeta, deleteMeta } from "./lib/store.mjs";
 import { buildYearPdf, calendarItems } from "./lib/yearpdf.mjs";
 import { cleanSchedule, describe } from "./lib/myschedule.mjs";
+import { cleanDates, datesAsItems } from "./lib/mydates.mjs";
 import { todayIso, formatDate } from "./lib/deadlines.mjs";
 
 /**
@@ -12,8 +13,11 @@ import { todayIso, formatDate } from "./lib/deadlines.mjs";
  *   GET /api/calendar?schedule=1            the viewer's own schedule ({ schedule, says })
  *   PUT /api/calendar?schedule=1            set it ({ pattern: "DDDDDDDOOOOOOONNNNNNNOOOOOOO", start: "2026-11-13" }), or
  *                                           { off: true } to take it off
- * A schedule is the signed-in person's own. The desk key (no person) may name one with &email=.
+ *   GET /api/calendar?mydates=1             the viewer's own dates, outside ONGIA ({ dates })
+ *   PUT /api/calendar?mydates=1             set them ({ dates: [{ title, from, to }] }); an empty list takes them off
+ * A schedule, and own dates, are the signed-in person's own: drawn on their PDF only, never anyone else's. The desk key (no person) may name one with &email=.
  */
+const datesKey = (email) => `mydates:${createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex").slice(0, 16)}`;
 const keyOf = (email) => `schedule:${createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex").slice(0, 16)}`;
 
 export default async (req) => {
@@ -37,9 +41,24 @@ export default async (req) => {
     return json({ schedule: s, says: describe(s) });
   }
 
+  // Own dates are read and drawn for the signed-in person alone: the desk key naming someone (&email=) never reaches them.
+  const own = who.email || "";
+  if (url.searchParams.get("mydates")) {
+    if (!own) return fail("Sign in with your ONGIA account to keep your own dates.", 400);
+    if (req.method === "PUT") {
+      const dates = cleanDates((await req.json().catch(() => ({})))?.dates);
+      if (!dates.length) { await deleteMeta(datesKey(own)); return json({ dates: [] }); }
+      await putMeta(datesKey(own), { dates, at: new Date().toISOString() });
+      return json({ dates });
+    }
+    return json({ dates: cleanDates((await getMeta(datesKey(own)))?.dates) });
+  }
+
   const year = Number(url.searchParams.get("year"));
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return fail("Which year?");
-  const [events, confs, sched] = await Promise.all([listEvents(), getMeta("conferences"), email ? getMeta(keyOf(email)) : null]);
-  const pdf = await buildYearPdf({ year, items: calendarItems(events ?? [], confs?.items ?? []), schedule: cleanSchedule(sched), printed: formatDate(todayIso()) });
+  const [events, confs, sched, mine] = await Promise.all([listEvents(), getMeta("conferences"), email ? getMeta(keyOf(email)) : null, own ? getMeta(datesKey(own)) : null]);
+  // The viewer's own dates go on their copy only: another board member's download never reads them.
+  const items = [...calendarItems(events ?? [], confs?.items ?? []), ...datesAsItems(mine?.dates)].sort((a, b) => a.from.localeCompare(b.from) || a.title.localeCompare(b.title));
+  const pdf = await buildYearPdf({ year, items, schedule: cleanSchedule(sched), printed: formatDate(todayIso()) });
   return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="ONGIA calendar ${year}.pdf"`, "cache-control": "no-store" } });
 };

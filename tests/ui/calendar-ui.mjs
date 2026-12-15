@@ -85,6 +85,25 @@ await p.locator(".crow", { hasText: `RBH Week ${T}` }).click(); await p.waitForT
 ok("phone: an event in the list opens it", (await p.locator(".bhead h2").innerText().catch(() => "")).includes(`RBH Week ${T}`));
 ok("phone: no errors, no sideways scroll", !p.errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), p.errs.join(" | "));
 await p.close();
+// Andrew, 15 Dec 2026: his own dates (a family vacation) on his PDF only. Folded to one line, opened to change.
+p = await open(390, 844, {});
+await p.locator("#mydates").scrollIntoViewIfNeeded();
+ok("My own dates: one line, saying they're for his PDF only", /None yet\. Vacations and the like, on your PDF only\./.test(await p.locator("#mydates").innerText()));
+await p.locator("#mydchange").click();
+await p.locator("#mydates [data-t]").first().fill("Family vacation");
+await p.locator("#mydates [data-f]").first().fill(`${Y}-07-12`); await p.locator("#mydates [data-to]").first().fill(`${Y}-07-23`);
+await p.locator("#myd-add").click();
+await p.locator("#mydates [data-t]").nth(1).fill("Cottage");
+await p.locator("#myd-save").click(); await p.waitForTimeout(800);
+ok("…a name with no first day is caught, in words", /Add the first day for "Cottage"/.test(await p.locator("#myd-say").innerText()));
+await p.screenshot({ path: new URL("calendar-mydates.png", import.meta.url).pathname, fullPage: false });
+await p.locator("#mydates [data-rm]").nth(1).click();
+await p.locator("#myd-save").click(); await p.waitForTimeout(800);
+ok("…saved, it folds back to one line naming it", /1 date: Family vacation/.test(await p.locator("#mydates").innerText()));
+ok("phone: no errors, no sideways scroll on the dates card", !p.errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), p.errs.join(" | "));
+await p.locator("#mydchange").click(); await p.locator("#mydates [data-rm]").first().click(); await p.locator("#myd-save").click(); await p.waitForTimeout(600);
+ok("…removing the last one leaves none", /None yet/.test(await p.locator("#mydates").innerText()));
+await p.close();
 await b.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

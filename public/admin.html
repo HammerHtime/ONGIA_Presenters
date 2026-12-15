@@ -3667,6 +3667,42 @@ async function drawMySchedule(editing = false) {
   if (s) document.getElementById("sched-off").onclick = () => put({ off: true });
 }
 
+/*
+ * My own dates on the year's PDF (Andrew, 15 Dec 2026: family vacations, "that I only have access to and I can only
+ * see"). Folded to one line: "2 dates · Change". Kept for the signed-in person only (/api/calendar?mydates=1).
+ */
+let MY_DATES = undefined;
+async function drawMyDates(editing = false) {
+  const box = document.getElementById("mydates"); if (!box) return;
+  if (MY_DATES === undefined) { try { MY_DATES = await api("/calendar?mydates=1"); } catch (e) { MY_DATES = { dates: [], problem: e.message }; } }
+  const D = MY_DATES.dates ?? [], head = `<div class="dh"><h2>My own dates</h2></div>`;
+  const when = (d) => `${fmtDate(d.from).replace(/^\w+ /, "")}${d.to !== d.from ? ` to ${fmtDate(d.to).replace(/^\w+ /, "")}` : ""}`;
+  if (!editing) {
+    box.innerHTML = `${head}<p class="porg schedline">${MY_DATES.problem ? esc(MY_DATES.problem) : D.length ? `${D.length} date${D.length > 1 ? "s" : ""}: ${D.slice(0, 2).map((d) => esc(d.title)).join(", ")}${D.length > 2 ? "…" : ""}` : "None yet. Vacations and the like, on your PDF only."} <button type="button" class="linkish" id="mydchange">${D.length ? "Change" : "Add"}</button></p>`;
+    document.getElementById("mydchange").onclick = () => drawMyDates(true);
+    return;
+  }
+  const row = (d = {}) => `<div class="mydrow" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;padding:6px 0;border-top:1px solid var(--hair)">
+      <input class="input" data-t value="${esc(d.title ?? "")}" placeholder="Family vacation" maxlength="60" aria-label="What">
+      <button type="button" class="mini ghost" data-rm aria-label="Remove">×</button>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;grid-column:1/-1"><input class="input" type="date" data-f value="${esc(d.from ?? "")}" aria-label="From" style="width:100%;min-width:0"><input class="input" type="date" data-to value="${esc(d.to ?? "")}" aria-label="To" style="width:100%;min-width:0"></div></div>`;
+  box.innerHTML = `${head}<p class="porg">On your PDF only. Nobody else on the board sees them, on screen or in their download.</p>
+    <div id="mydlist">${(D.length ? D : [{}]).map(row).join("")}</div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="mini ghost" id="myd-add">Add a date</button><button type="button" class="mini" id="myd-save">Save</button><button type="button" class="mini ghost" id="myd-cancel">Cancel</button></div>
+    <p class="porg" id="myd-say" style="margin-top:6px"></p>`;
+  const wire = () => box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { b.closest(".mydrow").remove(); }));
+  wire();
+  document.getElementById("myd-add").onclick = () => { document.getElementById("mydlist").insertAdjacentHTML("beforeend", row()); wire(); };
+  document.getElementById("myd-cancel").onclick = () => drawMyDates();
+  document.getElementById("myd-save").onclick = async () => {
+    const rows = [...box.querySelectorAll(".mydrow")].map((r) => ({ title: r.querySelector("[data-t]").value.trim(), from: r.querySelector("[data-f]").value, to: r.querySelector("[data-to]").value }));
+    const half = rows.find((r) => (r.title && !r.from) || (!r.title && r.from));
+    if (half) { document.getElementById("myd-say").textContent = half.title ? `Add the first day for "${half.title}".` : "Give each date a name."; return; }
+    try { MY_DATES = await api("/calendar?mydates=1", { method: "PUT", body: JSON.stringify({ dates: rows.filter((r) => r.title && r.from) }) }); drawMyDates(); }
+    catch (e) { document.getElementById("myd-say").textContent = e.message; }
+  };
+}
+
 function yearScreen(events, year, confs = []) {
   BARRIGHT.innerHTML = `<button class="chip" id="back">Events</button><button class="chip" id="printyear">Print</button><button class="chip" id="pdfyear">Download PDF</button>`;
   document.getElementById("back").onclick = () => { view = { name: "list" }; render(); };
@@ -3711,6 +3747,7 @@ function yearScreen(events, year, confs = []) {
           <label class="cwhosel">Who<select id="calwho"><option value="">Everyone</option>${people.map((p) => `<option value="${esc(p.email)}"${p.email === CAL_WHO ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
           <p class="porg" style="margin-top:10px">On each bar, who's going; the lead is underlined. A, D, F: agreements, draft and final materials due. H: hotel cut-off.</p></section>
         <section class="card calcard" id="mysched"><div class="dh"><h2>My schedule</h2></div><p class="porg">Loading…</p></section>
+        <section class="card calcard" id="mydates"><div class="dh"><h2>My own dates</h2></div><p class="porg">Loading…</p></section>
       </aside></div>`
     + (() => { const crunch = crunchOf(events, year, today); return crunch.length ? `<div class="needs crunch"><h2>Watch these weeks</h2>
       ${crunch.map((c) => `<div class="nrow${c.stop ? " stop" : ""}"><div class="why"><b>${esc(c.what)}</b><div class="who">${esc(c.when)}</div></div><button class="mini" data-goev="${esc(c.id)}">Open event</button></div>`).join("")}</div>` : ""; })()
@@ -3719,6 +3756,7 @@ function yearScreen(events, year, confs = []) {
 
   wireTemplate();
   drawMySchedule();
+  drawMyDates();
   const go = (v) => { view = { ...view, name: "year", ...v }; render(); };
   document.getElementById("yprev").onclick = () => how === "month" ? go(month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 }) : go({ year: year - 1, month: undefined });
   document.getElementById("ynext").onclick = () => how === "month" ? go(month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 }) : go({ year: year + 1, month: undefined });

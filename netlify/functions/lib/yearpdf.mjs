@@ -17,7 +17,9 @@ const ASSETS = ASSET_DIRS.find((d) => existsSync(path.join(d, "ongia-logo-taglin
 
 const W = 792, H = 612, MX = 32, TOP = 28;
 const NAVY = "#1a2f5e", NAVY_DEEP = "#0e1a35", GOLD = "#b8922a", INK = "#0e1a35", GREY = "#6b6f78", LINE = "#d9d4c4", LINE2 = "#e6e1d3";
-const KIND = { ongia: { bg: NAVY, fg: "#ffffff" }, rbh: { bg: "#1f6f6a", fg: "#ffffff" }, ext: { bg: GOLD, fg: "#1c1608" } };
+const KIND = { ongia: { bg: NAVY, fg: "#ffffff" }, rbh: { bg: "#1f6f6a", fg: "#ffffff" }, ext: { bg: GOLD, fg: "#1c1608" },
+  // My own dates, outside ONGIA (Andrew, 15 Dec 2026): on my copy only, in a colour of their own.
+  mine: { bg: "#7a6a8e", fg: "#ffffff" } };
 const CLASH = "#d0342c";
 const SHIFT = { D: { bg: "#fbe7b5", fg: "#6b4a00" }, N: { bg: "#2b2f45", fg: "#ffffff" }, O: { bg: "#e3efe0", fg: "#2f6b3a" } };
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -78,7 +80,7 @@ function drawMonth(doc, { year, m, items, schedule, logo, printed }) {
   const yr = String(year), yw = doc.widthOfString(yr), mw = doc.widthOfString(`${MONTHS[m]} `);
   doc.fillColor(GOLD).text(yr, W - MX - yw, TOP, { lineBreak: false });
   doc.fillColor(NAVY).text(`${MONTHS[m]} `, W - MX - yw - mw, TOP, { lineBreak: false });
-  doc.font("Helvetica").fontSize(9).fillColor(GREY).text(inMonth.length ? `${inMonth.length} event${inMonth.length > 1 ? "s" : ""}` : "No events", MX, TOP + 31, { width: W - MX * 2, align: "right" });
+  doc.font("Helvetica").fontSize(9).fillColor(GREY).text((n => n ? `${n} event${n > 1 ? "s" : ""}` : "No events")(inMonth.filter((i) => i.kind !== "mine").length), MX, TOP + 31, { width: W - MX * 2, align: "right" });
   doc.moveTo(MX, TOP + 46).lineTo(W - MX, TOP + 46).lineWidth(2).strokeColor(GOLD).stroke();
 
   const gx = MX, gw = W - MX * 2, cw = gw / 7, gy = TOP + 66, gh = H - 30 - gy;
@@ -135,6 +137,7 @@ function drawMonth(doc, { year, m, items, schedule, logo, printed }) {
     fx += 12 + doc.widthOfString(label) + 12;
   };
   key(KIND.ongia.bg, "ONGIA-led"); key(KIND.rbh.bg, "RBH"); key(KIND.ext.bg, "External conference");
+  if (items.some((i) => i.kind === "mine")) key(KIND.mine.bg, "My own");
   if (schedule?.pattern) { fx += 14; key(SHIFT.D.bg, "Days", SHIFT.D.fg, "D"); key(SHIFT.N.bg, "Nights", SHIFT.N.fg, "N"); key(SHIFT.O.bg, "Off", SHIFT.O.fg, "O");
     fx += 6; doc.roundedRect(fx + 0.8, fy - 0.2, 7.4, 7.4, 1.5).lineWidth(1.6).strokeColor(CLASH).stroke();
     doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text("On a day I work", fx + 12, fy, { lineBreak: false }); }
