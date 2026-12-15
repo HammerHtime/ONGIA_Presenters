@@ -73,6 +73,10 @@ ok("another board member's PDF of the same year has none of them", !/Family vaca
 ok("…and July still counts only ONGIA's events", !/July[\s\S]{0,200}\b3 events\b/.test(mine));
 const deskKey = { "x-admin-key": "testkey" };
 ok("the desk key naming him can't read his dates, nor put them on a PDF", (await call("?mydates=1&email=president@ongia.ca", "GET", null, deskKey)).status === 400 && !/Family vacation/.test(execFileSync("pdftotext", ["-layout", "-", "-"], { input: Buffer.from(await (await call("?year=2027&email=president@ongia.ca", "GET", null, deskKey)).arrayBuffer()) }).toString()));
+{ const r = await (await call("?mydates=1&email=president@ongia.ca", "POST", { dates: [{ title: "Sample", from: "2027-05-04", to: "2027-05-06" }] }, deskKey)).json();
+  ok("the desk key can add a date to his own, and is told only how many", r.added === 1 && Object.keys(r).join() === "added", JSON.stringify(r));
+  ok("…the same one again adds nothing", (await (await call("?mydates=1&email=president@ongia.ca", "POST", { dates: [{ title: "sample", from: "2027-05-04", to: "2027-05-06" }] }, deskKey)).json()).added === 0);
+  ok("…it joins the ones he had, and only he reads them", (await (await call("?mydates=1")).json()).dates.map((d) => d.title).join() === "Sample,Family vacation,Cottage" && (await call("?mydates=1&email=president@ongia.ca", "GET", null, deskKey)).status === 400); }
 await call("?mydates=1", "PUT", { dates: [] });
 ok("an empty list takes them off", (await (await call("?mydates=1")).json()).dates.length === 0);
 

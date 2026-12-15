@@ -15,6 +15,9 @@ import { todayIso, formatDate } from "./lib/deadlines.mjs";
  *                                           { off: true } to take it off
  *   GET /api/calendar?mydates=1             the viewer's own dates, outside ONGIA ({ dates })
  *   PUT /api/calendar?mydates=1             set them ({ dates: [{ title, from, to }] }); an empty list takes them off
+ *   POST /api/calendar?mydates=1&email=…    the desk key adds dates to someone's own (Andrew, 15 Dec 2026: "put the
+ *                                           dates in"): add only. It never reads, changes or removes what is there,
+ *                                           and answers with how many it added, nothing else.
  * A schedule, and own dates, are the signed-in person's own: drawn on their PDF only, never anyone else's. The desk key (no person) may name one with &email=.
  */
 const datesKey = (email) => `mydates:${createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex").slice(0, 16)}`;
@@ -43,6 +46,17 @@ export default async (req) => {
 
   // Own dates are read and drawn for the signed-in person alone: the desk key naming someone (&email=) never reaches them.
   const own = who.email || "";
+  if (url.searchParams.get("mydates") && req.method === "POST") {
+    const to = own || (who.key ? String(url.searchParams.get("email") ?? "").trim().toLowerCase() : "");
+    if (!to) return fail("Whose dates?", 400);
+    const add = cleanDates((await req.json().catch(() => ({})))?.dates);
+    if (!add.length) return fail("Give each date a name and a first day.");
+    const had = cleanDates((await getMeta(datesKey(to)))?.dates);
+    const fresh = add.filter((d) => !had.some((h) => h.title.toLowerCase() === d.title.toLowerCase() && h.from === d.from && h.to === d.to));
+    const stamp = Date.now().toString(36);
+    await putMeta(datesKey(to), { dates: cleanDates([...had, ...fresh.map((d, i) => ({ ...d, id: `a${stamp}${i}` }))]), at: new Date().toISOString() });
+    return json({ added: fresh.length });
+  }
   if (url.searchParams.get("mydates")) {
     if (!own) return fail("Sign in with your ONGIA account to keep your own dates.", 400);
     if (req.method === "PUT") {
