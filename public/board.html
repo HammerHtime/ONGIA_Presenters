@@ -184,6 +184,7 @@ async function show() {
     if (b === "done") return doneView(CYCLE);
     if (b === "progress") return progressView(CYCLE);
     if (b === "peer" && k) return peerView(CYCLE, k);
+    if (b === "copy" && k) return copyView(CYCLE, k);
     if (b === "board") return boardView(CYCLE);
     if (b === "report" && k) return reportView(CYCLE, k);
     if (b === "results") return resultsView(CYCLE);
@@ -278,8 +279,8 @@ function todoView(C) {
 function doneView(C) {
   const M = C.mine; if (!M) throw new Error("You aren't in this review.");
   const st = reviewState(C);
-  ROOT.innerHTML = `${cycleHead(C)}<p class="cap">Done · ${st.done.length}</p><div class="card">${st.done.length ? st.done.map((p) => `<div class="row"><span class="n">${esc(p.name)}</span><span class="st ok">Sent ✓</span><span></span></div>`).join("") : `<div class="row"><span class="n mu">None sent yet.</span><span></span><span></span></div>`}</div>
-    <p class="hint">A sent review can't be changed. Your ratings are stored without your name.</p>${tabsHtml(C, "done")}`;
+  ROOT.innerHTML = `${cycleHead(C)}<p class="cap">Done · ${st.done.length}</p><div class="card">${st.done.length ? st.done.map((p) => `<div class="row"><span class="n">${esc(p.name)}</span><span class="st ok">Sent ✓</span>${getCopy(C.id, p.key) ? `<a class="mini" href="#/c/${C.id}/copy/${esc(p.key)}">Read</a>` : "<span></span>"}</div>`).join("") : `<div class="row"><span class="n mu">None sent yet.</span><span></span><span></span></div>`}</div>
+    <p class="hint">A sent review can't be changed. Your ratings are stored without your name. Read opens your own copy, kept only on the phone or computer you sent it from.</p>${tabsHtml(C, "done")}`;
 }
 function progressView(C) {
   if (!C.progress) throw new Error("Only the committee and the president see the progress.");
@@ -330,6 +331,24 @@ function wireScale(root, vals, S, onChange) {
   }));
 }
 const draftKey = (cid, k) => `ongia-rv-draft:${cid}:${k}`;
+// Andrew, 15 Dec 2026: "I like to be able to reread them after send." The server keeps ratings without the rater's
+// name, so it can't show them back. A read-only copy is kept on the device the review was sent from, and nowhere else.
+const sentKey = (cid, k) => `ongia-rv-sent:${cid}:${k}`;
+const getCopy = (cid, k) => { try { return JSON.parse(store.get(sentKey(cid, k)) || "null"); } catch { return null; } };
+function keepCopy(cid, k, name, sections, written) {
+  store.set(sentKey(cid, k), JSON.stringify({ name, at: new Date().toISOString(), sections, written }));
+}
+// A section's answers as they read on screen: "4 · Often", or "— · the reason given".
+const copyItems = (qs, vals, why, S, name) => qs.map((q) => ({ q: q.help ? q.text.replace(/\bthis director\b/, name ?? "this director") : `${q.title}. ${q.text}`,
+  a: vals[q.id] === "na" ? `— · Can't judge${why?.[q.id] ? `: ${why[q.id]}` : ""}` : `${vals[q.id]} · ${S?.[vals[q.id]] ?? ""}` }));
+function copyView(C, k) {
+  const c = getCopy(C.id, k);
+  if (!c) { ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="say">There's no copy of this review on this device. A copy is kept only on the phone or computer it was sent from.</div>`; return; }
+  ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="card"><div class="sum"><span><b>${esc(c.name)}</b> · sent ${esc(fmt(c.at))}</span></div>
+    ${c.sections.map((sec) => `${sec.title ? secHtml(sec.title) : ""}${sec.items.map((i) => `<div class="q"><div class="t">${esc(i.q)}</div><div style="margin-top:6px"><b>${esc(i.a)}</b></div></div>`).join("")}`).join("")}
+    ${(c.written ?? []).filter((w) => w.a).map((w) => `<div class="q"><div class="t">${esc(w.q)}</div><div style="margin-top:6px;white-space:pre-wrap">${esc(w.a)}</div></div>`).join("")}
+    </div><p class="hint">Your copy, kept on this device only. The review itself can't be changed.</p>`;
+}
 
 // One review in three parts (Andrew, 30 Nov 2026): 1 my self-review and self-ratings, 2 the executive team, 3 the
 // president's leadership and the written feedback; Next between them, and one Submit sends it all. Parts 2 and 3 are
@@ -343,7 +362,7 @@ function selfView(C) {
       ${C.questions.self.map((q) => `<div class="q"><div class="t">${esc(C.roles.president && q.presidentText ? q.presidentText : q.text)}</div><div class="del" style="padding:6px 0 0;border:0">${esc(s.answers?.[q.id] || "—")}</div></div>`).join("")}
       <div class="q" style="background:var(--sunk)"><div class="t"><b>How you rated yourself</b></div></div>
       ${M.selfQuestions.map((q) => qHtml({ ...q, text: q.selfText ?? q.text, help: q.selfHelp ?? q.help }, vals[q.id] ?? null, C.scale, s.why?.[q.id] ?? "")).join("")}
-      ${C.rolling ? `<div class="q"><p class="hint">Your ratings of the executive team${M.presStep ? " and the president" : ""} went in without your name, so they aren't shown here.</p></div>` : ""}</div>${tabsHtml(C, "mine")}`;
+      ${C.rolling ? `<div class="q"><p class="hint">Your ratings of the executive team${M.presStep ? " and the president" : ""} went in without your name. ${getCopy(C.id, "board") ? `<a href="#/c/${C.id}/copy/board">Read your copy</a>, kept on this device only.` : "They aren't shown here."}</p></div>` : ""}</div>${tabsHtml(C, "mine")}`;
     ROOT.querySelectorAll(".scale button, textarea").forEach((b) => (b.disabled = true));
     return;
   }
@@ -404,6 +423,9 @@ function selfView(C) {
       $("send").disabled = true;
       try {
         await api(`?cycle=${C.id}&self=1`, { method: "POST", body: { answers, ratings: vals, why: selfWhy, send: true, ...(execQs.length ? { exec: ex, comment } : {}), ...(presQs.length ? { pres: pr } : {}) } });
+        if (execQs.length || presQs.length) keepCopy(C.id, "board", C.questions.board.length ? "The board and the executive" : "Executive team review",
+          [...(execQs.length ? [{ title: "Executive team review", items: copyItems(execQs, ex.ratings, ex.why, C.scale) }] : []), ...(presQs.length ? [{ title: "President's leadership", items: copyItems(presQs, pr.ratings, pr.why, C.scale) }] : [])],
+          execQs.length && C.questions.boardComment ? [{ q: C.questions.boardComment.text, a: comment }] : []);
         store.del(dk); if (selfView.step) delete selfView.step[C.id]; document.querySelector(".toast")?.remove();
         location.hash = `#/c/${C.id}/sent/self`;
       } catch (x) { toast(x.message, true); $("send").disabled = false; }
@@ -433,6 +455,7 @@ function sentView(C, what) {
 async function peerView(C, k) {
   const P = await api(`?cycle=${C.id}&peer=${k}`);
   const first = P.name.split(" ")[0];
+  if (P.sent && getCopy(C.id, k)) return copyView(C, k);
   if (P.sent) { ROOT.innerHTML = `${back(`#/c/${C.id}/todo`, "To review")}<div class="say ok">Your review of ${esc(P.name)} is sent. Thank you.</div>`; return; }
   let draft = {}; try { draft = JSON.parse(store.get(draftKey(C.id, k)) || "{}"); } catch {}
   const vals = { ...(draft.ratings ?? {}) };
@@ -449,7 +472,7 @@ async function peerView(C, k) {
     ${P.comments.map((q) => `<div class="q"><div class="t">${esc(q.id === "note" ? `Optional: one thing ${first} does well, or could do more of.` : q.text)}</div><textarea data-c="${q.id}" aria-label="${esc(q.text)}">${esc(draft.comments?.[q.id] ?? "")}</textarea></div>`).join("")}
     ${P.comments.length ? `<div class="q" style="padding-top:0;border-top:0"><p class="hint">Shown word for word, without your name. Leave out details that would identify you.</p></div>` : ""}
     <div class="foot"><button class="btn gold" id="send" type="button">Send</button><button class="btn ghost" id="save" type="button">Save and come back</button><span class="hint" id="said"></span></div></div>
-    <p class="hint">Saved on this phone or computer only, so your answers and your name never sit together on the server.</p>`;
+    <p class="hint">Saved on this phone or computer only, so your answers and your name never sit together on the server. Once sent, a copy stays here for you to re-read.</p>`;
   const comments = () => Object.fromEntries([...ROOT.querySelectorAll("[data-c]")].map((t) => [t.dataset.c, t.value]));
   const keep = () => store.set(draftKey(C.id, k), JSON.stringify({ ratings: vals, comments: comments(), why: whys(ROOT) }));
   wireScale(ROOT, vals, P.scale, () => { $("count").textContent = `${done()} of ${P.questions.length}`; keep(); });
@@ -461,7 +484,8 @@ async function peerView(C, k) {
     const nw = missingWhy(ROOT, P.questions, vals);
     if (nw) { toast(`Say why you haven't seen enough to rate "${nw.title}".`, true); ROOT.querySelector(`[data-why="${nw.id}"]`)?.focus(); return; }
     $("send").disabled = true;
-    try { await api(`?cycle=${C.id}&peer=${k}`, { method: "POST", body: { ratings: vals, comments: comments(), why: whys(ROOT) } }); store.del(draftKey(C.id, k)); JUST_SENT = `Your review of ${P.name} is in.`; location.hash = `#/c/${C.id}/todo`; }
+    try { const cm = comments(), wy = whys(ROOT); await api(`?cycle=${C.id}&peer=${k}`, { method: "POST", body: { ratings: vals, comments: cm, why: wy } }); store.del(draftKey(C.id, k));
+      { const nd = C.questions.director.length; keepCopy(C.id, k, P.name, [{ title: "Director review", items: copyItems(P.questions.slice(0, nd), vals, wy, P.scale, first) }, ...(P.questions.length > nd ? [{ title: "President's leadership", items: copyItems(P.questions.slice(nd), vals, wy, P.scale, first) }] : [])], P.comments.map((q) => ({ q: q.id === "note" ? `One thing ${first} does well, or could do more of.` : q.text, a: cm[q.id] ?? "" }))); } JUST_SENT = `Your review of ${P.name} is in.`; location.hash = `#/c/${C.id}/todo`; }
     catch (x) { toast(x.message, true); $("send").disabled = false; }
   };
 }
@@ -480,7 +504,9 @@ function boardView(C) {
     if (missing) { toast(`Answer "${missing.title}".`, true); return; }
     const nw = missingWhy(ROOT, [...C.questions.board, ...(C.questions.executive ?? [])], vals);
     if (nw) { toast(`Say why you haven't seen enough to rate "${nw.title}".`, true); ROOT.querySelector(`[data-why="${nw.id}"]`)?.focus(); return; }
-    try { await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: $("bc")?.value ?? "", why: whys(ROOT) } }); JUST_SENT = "Your executive team review is in."; location.hash = `#/c/${C.id}/todo`; }
+    try { const bc = $("bc")?.value ?? "", wy = whys(ROOT); await api(`?cycle=${C.id}&board=1`, { method: "POST", body: { ratings: vals, comment: bc, why: wy } });
+      keepCopy(C.id, "board", C.questions.board.length ? "The board and the executive" : "Executive team review", [...(C.questions.board.length ? [{ title: "The board as a whole", items: copyItems(C.questions.board, vals, wy, C.scale) }] : []), ...(C.questions.executive?.length ? [{ title: "Executive team review", items: copyItems(C.questions.executive, vals, wy, C.scale) }] : [])], C.questions.boardComment ? [{ q: C.questions.boardComment.text, a: bc }] : []);
+      JUST_SENT = "Your executive team review is in."; location.hash = `#/c/${C.id}/todo`; }
     catch (x) { toast(x.message, true); }
   };
 }
