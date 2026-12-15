@@ -123,13 +123,21 @@ export function wordNumbersIn(text) {
   return out;
 }
 /** Numbers in the post that no confirmed fact carries: each one is a figure from nowhere, and the draft is refused. */
-export function unsourcedNumbers(texts, facts) {
+// A source's own name is not a figure ("Barrie 360", "CP24", "CityNews 680"): a brief on 15 Dec 2026 was refused for the
+// 360 in "Barrie 360". The names of the story's sources are taken out of the text before its numbers are read.
+const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function withoutNames(text, sourceNames = []) {
+  let t = String(text ?? "");
+  for (const n of sourceNames) if (/\d/.test(n ?? "") && String(n).trim().length >= 3) t = t.replace(new RegExp(escRe(String(n).trim()), "gi"), " ");
+  return t;
+}
+export function unsourcedNumbers(texts, facts, sourceNames = []) {
   const known = new Set((facts ?? []).filter((f) => f.verdict === "confirmed" || f.verdict === "corrected").flatMap((f) => { const t = `${f.statement} ${f.corrected ?? ""}`; return [...numbersIn(t), ...wordNumbersIn(t)]; }));
   // A scaled figure ("25 million") is sourced if the fact says it either way ("25 million" or "25,000,000").
   const scale = { thousand: 1e3, k: 1e3, million: 1e6, billion: 1e9 };
   for (const k of [...known]) { const [n, s] = k.split(" "); if (s && scale[s]) { known.add(String(Number(n) * scale[s])); known.add(n); } }
   const missing = new Set();
-  for (const n of texts.filter(Boolean).flatMap(numbersIn)) {
+  for (const n of texts.filter(Boolean).map((t) => withoutNames(t, sourceNames)).flatMap(numbersIn)) {
     const [v, s] = n.split(" ");
     if (known.has(n) || known.has(v) || (s && known.has(String(Number(v) * (scale[s] ?? 1))))) continue;
     missing.add(n);
@@ -154,7 +162,7 @@ export function refusals(draft, { governmentDomains = [], officialDomains = [] }
   // Where a name appeared, never the name itself: the log must not carry a young person's or a victim's name either.
   const named = texts.map((t, i) => (namesFound([t], draft.names ?? []).length ? labels[i] || `text ${i + 1}` : null)).filter(Boolean);
   if (named.length) why.push(`names a person (in: ${[...new Set(named)].join(", ")})`);
-  const nums = unsourcedNumbers(texts, draft.facts ?? []);
+  const nums = unsourcedNumbers(texts, draft.facts ?? [], draft.sourceNames ?? []);
   if (nums.length) why.push(`has numbers no checked source carries: ${nums.join(", ")}`);
   why.push(...lawProblems(draft.facts, governmentDomains));
   why.push(...incomplete(draft));

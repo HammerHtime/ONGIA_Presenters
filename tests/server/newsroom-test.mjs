@@ -56,6 +56,9 @@ ok("'$25-million' with a hyphen is the same as '$25 million'", G.unsourcedNumber
   ok("a number the source writes as a word covers the figure on the image (two = 2, Ten = 10, twenty-five = 25, dozen = 12)", G.unsourcedNumbers(["2", "10 guns", "25", "12"], words).length === 0, JSON.stringify(G.unsourcedNumbers(["2", "10 guns", "25", "12"], words)));
   ok("…but a figure no fact carries, in words or digits, is still refused", G.unsourcedNumbers(["4 charged"], words).join() === "4");
   ok("…and a number word in an unchecked fact does not count", G.unsourcedNumbers(["2"], [{ statement: "two men", verdict: null }]).join() === "2");
+  // 15 Dec 2026: a brief written from Barrie 360 was refused for "360".
+  ok("a source's own name is not a figure (Barrie 360, CP24)", G.unsourcedNumbers(["Barrie 360 and CP24 report 2 guns."], words, ["Barrie 360", "CP24"]).length === 0, JSON.stringify(G.unsourcedNumbers(["Barrie 360 and CP24 report 2 guns."], words, ["Barrie 360", "CP24"])));
+  ok("…but the same figure elsewhere in the text is still checked", G.unsourcedNumbers(["Barrie 360 says 360 rounds were found."], words, ["Barrie 360"]).join() === "360");
 }
 ok("a statement that was never checked refuses the draft", G.refusals({ texts: [], facts: [{ id: "f9", statement: "x", kind: "other" }] }).some((w) => /never checked/.test(w)));
 

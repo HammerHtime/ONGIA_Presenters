@@ -209,7 +209,10 @@ function homeView() {
       <div class="foot" style="padding:6px 0 0;border:0"><a class="mini gold" href="#/new">Start a review</a><button class="mini" id="sample" type="button">Make a sample with made-up names</button><a class="mini" href="#/testers">Who can see it</a></div>
       <p class="hint">A sample is a finished review of made-up directors, for seeing every screen. Only the testers see it, and deleting it removes everything.</p></div></details>` : ""}`);
   $("sample")?.addEventListener("click", async (e) => { e.target.disabled = true; try { const r = await api("?sample=1", { method: "POST" }); HOME = null; location.hash = `#/c/${r.cycle}`; } catch (x) { toast(x.message, true); e.target.disabled = false; } });
-  if (live.length === 1 && !H.me.manage && !location.hash) location.hash = `#/c/${live[0].id}`;
+  // One review open: straight into it, for the president and VP too (Andrew, 15 Dec 2026: "why the extra screen?").
+  // Back (#/) still shows this list, where Run a review lives.
+  const open1 = live.filter((c) => c.phase !== "closed");
+  if (live.length === 1 && (!H.me.manage || open1.length === 1) && !location.hash) location.hash = `#/c/${live[0].id}`;
 }
 
 // Inside a review, a director's screens are tabs along the bottom, as on the expense screens (Andrew, 29 Nov 2026):
