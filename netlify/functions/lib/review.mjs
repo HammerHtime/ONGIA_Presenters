@@ -435,6 +435,24 @@ export async function progressOf(c) {
   }));
 }
 
+/**
+ * The committee changed on a running review (Andrew, 15 Dec 2026: "the executive should be able to see what everyone
+ * wrote about themselves"). Anyone on the board list (a tester, on a test review); nobody is emailed. Each change is
+ * kept on the review with who made it.
+ */
+export async function setCommittee(c, emails, by, { testers = [] } = {}) {
+  const roster = (await getRoster()) ?? [];
+  const onList = new Set(roster.map((m) => lc(m.email)));
+  const named = (e) => roster.find((m) => lc(m.email) === lc(e))?.name || e;
+  const committee = [...new Set((emails ?? []).map(lc).filter((e) => onList.has(e) && (!c.test || testers.map(lc).includes(e))))];
+  if (!committee.length) return { error: "Name the review committee: at least one person." };
+  c.committee = committee; c.committeeNames = committee.map(named);
+  c.committeeLog = [...(c.committeeLog ?? []), { at: new Date().toISOString(), by, committee }];
+  return { cycle: c };
+}
+/** A director's whole self-review, as sent: for the committee only, the moment it's in. Null until it is sent. */
+export const fullSelf = (self) => self?.sentAt ? { answers: self.answers ?? {}, ratings: self.ratings ?? {}, why: self.why ?? {}, sentAt: self.sentAt } : null;
+
 /** Everything a cycle has stored, for deleting it. */
 export async function deleteCycleAll(c) {
   const keys = (await Promise.all([`review:self:${c.id}:`, `review:done:${c.id}:`, `review:rate:${c.id}:`, `review:board:${c.id}:`].map((p) => listMetaKeys(p)))).flat();

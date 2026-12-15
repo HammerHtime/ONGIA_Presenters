@@ -185,6 +185,7 @@ async function show() {
     if (b === "progress") return progressView(CYCLE);
     if (b === "peer" && k) return peerView(CYCLE, k);
     if (b === "copy" && k) return copyView(CYCLE, k);
+    if (b === "selfof" && k) return selfOfView(CYCLE, k);
     if (b === "board") return boardView(CYCLE);
     if (b === "report" && k) return reportView(CYCLE, k);
     if (b === "results") return resultsView(CYCLE);
@@ -257,9 +258,22 @@ function cycleView(C) {
     </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the executive questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
   } else if (C.progress) html += progressHtml(C);
   if (C.roles.manage && C.rolling && C.phase === "open") html += `<details class="fold"><summary><b>Close the review</b> · when everyone has had their chance</summary><div class="in"><p class="hint">Closing stops any more answers. The committee can then read each director's report and the results.</p><button class="mini gold" id="close" type="button">Close it</button></div></details>`;
+  // The president or the VP changes the committee of a running review (Andrew, 15 Dec 2026). Nobody is emailed.
+  if (C.roles.manage && C.committeeEmails && !C.sample) html += `<details class="fold"><summary><b>Review committee</b> · ${C.committee.length} · Change</summary><div class="in">
+      <p class="hint">The committee reads every director's whole self-review as soon as it's sent, and every report once the review closes. Nobody is emailed when this changes.</p>
+      <div class="pick head" aria-hidden="true"><span></span><span>Committee</span></div>
+      ${C.board.map((m) => `<div class="pick"><span class="n">${esc(m.name)}</span><span class="c"><input type="checkbox" data-cmte="${esc(m.email)}"${C.committeeEmails.map((e) => e.toLowerCase()).includes(m.email.toLowerCase()) ? " checked" : ""} aria-label="${esc(m.name)}: on the committee"></span></div>`).join("")}
+      <div class="foot" style="padding:8px 0 0;border:0"><button class="mini gold" id="cmtesave" type="button">Save</button></div></div></details>`;
   if (C.roles.manage) html += `<details class="fold"${C.test || C.sample ? " open" : ""}><summary><b>Delete this review</b> · president and VP only</summary><div class="in"><p class="hint">Deletes the review and every answer in it, for good.</p><button class="mini" id="del" type="button" style="color:var(--late)">Delete it</button></div></details>`;
   ROOT.innerHTML = html + tabsHtml(C, "mine");
   wireProgress(C, cycleView);
+  $("cmtesave")?.addEventListener("click", async (e) => {
+    const picked = [...ROOT.querySelectorAll("[data-cmte]")].filter((x) => x.checked).map((x) => x.dataset.cmte);
+    if (!picked.length) { toast("Pick at least one person.", true); return; }
+    e.target.disabled = true;
+    try { const r = await api(`?cycle=${C.id}&committee=1`, { method: "PUT", body: { committee: picked } }); HOME = null; toast(`Committee: ${r.committee.join(", ")}.`); show(); }
+    catch (x) { toast(x.message, true); e.target.disabled = false; }
+  });
   $("close")?.addEventListener("click", async () => { if (!confirm("Close the review? Nobody can send any more answers, and the reports are made.")) return; try { await api(`?cycle=${C.id}&close=1`, { method: "POST" }); HOME = null; toast("Closed. The reports are ready for the committee."); show(); } catch (x) { toast(x.message, true); } });
   $("del")?.addEventListener("click", async () => { if (!confirm("Delete this review and every answer in it? This can't be undone.")) return; try { await api(`?cycle=${C.id}`, { method: "DELETE" }); HOME = null; location.hash = "#/"; toast("Deleted."); } catch (x) { toast(x.message, true); } });
 }
@@ -297,7 +311,7 @@ function progressHtml(C) {
         // participated, how many they did, and how many they did not"). Counts only: never who rated whom.
         const what = C.phase === "scheduled" ? "Not started" : [p.self ? "Self ✓" : "No self", C.phase === "self" ? "" : p.peersOwed ? `${p.peersSent}/${p.peersOwed}` : "", C.phase === "self" ? "" : p.board ? "Exec ✓" : "No exec"].filter(Boolean).join(" · ");
         const btn = C.phase === "closed" && C.roles.committee ? `<a class="mini" href="#/c/${C.id}/report/${p.key}">Report</a>` : C.roles.committee && !p.finished && !C.sample && C.phase !== "scheduled" && C.phase !== "closed" ? `<button class="mini" type="button" data-remind="${p.key}">Remind</button>` : "<span></span>";
-        return `<div class="row"><span class="n">${esc(p.name)}${p.president ? " <small>President</small>" : p.committee ? " <small>Committee</small>" : p.firstYear ? " <small>First year</small>" : ""}</span><span class="st ${cls}" title="${esc(what)}">${what}</span>${btn}</div>`; }).join("")}
+        return `<div class="row"><span class="n">${C.roles.committee && p.self && !C.sample ? `<a href="#/c/${C.id}/selfof/${esc(p.key)}">${esc(p.name)}</a>` : esc(p.name)}${p.president ? " <small>President</small>" : p.committee ? " <small>Committee</small>" : p.firstYear ? " <small>First year</small>" : ""}</span><span class="st ${cls}" title="${esc(what)}">${what}</span>${btn}</div>`; }).join("")}
     </div>${C.phase === "closed" ? `<div class="foot" style="padding:10px 0;border:0"><a class="mini gold" href="#/c/${C.id}/results">Board-wide results</a></div>` : `<p class="hint">${C.rolling ? `Each colleague is emailed as a self-review comes in. No automatic reminders${C.roles.committee ? ": Remind sends one now." : "."}` : `Reminders go every 3 days by themselves to anyone not finished.${C.roles.committee ? " Remind sends one now." : ""}`}</p>`}`;
 }
 function wireProgress(C, redraw) {
@@ -341,7 +355,16 @@ function keepCopy(cid, k, name, sections, written) {
 // A section's answers as they read on screen: "4 · Often", or "— · the reason given".
 const copyItems = (qs, vals, why, S, name) => qs.map((q) => ({ q: q.help ? q.text.replace(/\bthis director\b/, name ?? "this director") : `${q.title}. ${q.text}`,
   a: vals[q.id] === "na" ? `— · Can't judge${why?.[q.id] ? `: ${why[q.id]}` : ""}` : `${vals[q.id]} · ${S?.[vals[q.id]] ?? ""}` }));
-function theirWords(P) {
+// The committee reads the whole self-review, as sent, with the self-ratings (Andrew, 15 Dec 2026).
+function fullSelfHtml(C, F, president, selfQuestions, name) {
+  const first = name.split(" ")[0];
+  if (!F) return `<div class="del"><i>No self-review submitted yet.</i></div>`;
+  return `${secHtml(`${first}'s self-review`, `Sent ${fmt(F.sentAt)}. The whole self-review: for the committee only.`)}
+    ${C.questions.self.filter((q) => F.answers[q.id]).map((q) => `<div class="del"><b>${esc(president && q.presidentText ? q.presidentText : q.text)}</b>\n${esc(F.answers[q.id])}</div>`).join("")}
+    ${(selfQuestions ?? []).length ? `${secHtml(`How ${first} rated themselves`, SCALE_KEY)}${selfQuestions.map((q) => { const v = F.ratings[q.id]; return `<div class="q"><div class="t">${esc(q.selfText ?? q.text)}</div><div style="margin-top:6px"><b>${v === "na" ? `— · Can't judge${F.why?.[q.id] ? `: ${esc(F.why[q.id])}` : ""}` : v ? `${v} · ${esc(C.scale?.[v] ?? "")}` : "—"}</b></div></div>`; }).join("")}` : ""}`;
+}
+function theirWords(P, C) {
+  if (P.full !== undefined && C) return fullSelfHtml(C, P.full, P.president, P.selfQuestions, P.name);
   const first = P.name.split(" ")[0];
   return `<div class="del"><b>What I delivered</b> <i>(${esc(first)}'s own words)</i>\n${P.delivered ? esc(P.delivered) : "<i>No self-review submitted.</i>"}</div>
     ${P.delivered && P.goals ? `<div class="del"><b>What I did toward the 2026 goals</b> <i>(${esc(first)}'s own words)</i>\n${esc(P.goals)}</div>` : ""}
@@ -352,9 +375,14 @@ const copyBody = (c) => `${c.sections.map((sec) => `${sec.title ? secHtml(sec.ti
 function sentPeerView(C, k, P) {
   const c = getCopy(C.id, k);
   ROOT.innerHTML = `${back(`#/c/${C.id}/done`, "Done")}<div class="card"><div class="sum"><span><b>${esc(P.name)}</b>${P.president ? " · President" : ""} · <span class="st ok">Sent ✓</span>${c ? ` ${esc(fmt(c.at))}` : ""}</span></div>
-    ${theirWords(P)}
+    ${theirWords(P, C)}
     ${c ? `${secHtml("Your ratings", "Your copy, kept on this device only.")}${copyBody(c)}` : `<div class="q"><p class="hint">Your ratings went in without your name, so they can only be shown on the phone or computer you sent them from.</p></div>`}
     </div>`;
+}
+async function selfOfView(C, k) {
+  const S = await api(`?cycle=${C.id}&selfof=${encodeURIComponent(k)}`);
+  ROOT.innerHTML = `${back(`#/c/${C.id}/progress`, "Progress")}<div class="card"><div class="sum"><span><b>${esc(S.name)}</b>${S.president ? " · President" : ""}</span></div>
+    ${fullSelfHtml(C, S.full, S.president, S.selfQuestions, S.name)}</div>`;
 }
 function copyView(C, k) {
   const c = getCopy(C.id, k);
@@ -478,7 +506,7 @@ async function peerView(C, k) {
   const f = P.facts ?? {};
   ROOT.innerHTML = `${back(`#/c/${C.id}/todo`, "To review")}<div class="card"><div class="sum"><span><b>${esc(P.name)}</b>${P.president ? " · President" : ""} · <span id="count">${done()} of ${P.questions.length}</span></span></div>
     <div class="facts"><b>${esc(f.year)} on the desk:</b> on ${f.on ? `${f.on} event${f.on === 1 ? "" : "s"}` : "no events"}${f.led?.length ? `, led ${f.led.length} (${esc(f.led.join(", "))})` : ""}${f.meetings ? ` · ${esc(f.meetings)} board meetings` : ""}</div>
-    ${theirWords(P)}
+    ${theirWords(P, C)}
     ${(() => { const named = (q) => ({ ...q, text: q.text.replace(/\bthis director\b/, first) });
       const nd = C.questions.director.length, dq = P.questions.slice(0, nd), pq = P.questions.slice(nd);
       return `${secHtml("Director review", RATE_LINE)}${dq.map((q) => qHtml(named(q), vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}${pq.length ? `${secHtml("President's leadership", "In addition to the president's director review.")}${pq.map((q) => qHtml(q, vals[q.id] ?? null, P.scale, draft.why?.[q.id] ?? "")).join("")}` : ""}`; })()}
