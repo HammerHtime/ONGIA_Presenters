@@ -110,7 +110,7 @@ export async function recheckSamples() {
     const texts = [s.headline, s.summary, s.commentary, ...Object.values(s.captions ?? {}), s.image?.kicker, s.image?.headline, s.image?.view, ...(s.image?.figures ?? []).flatMap((f) => [f.value, f.label]), s.andrewComment];
     const required = requiredOf(s);
     const w = [...incomplete({ texts, required, sourceUrl: s.source?.url, facts: s.facts }), ...lawProblems(s.facts, gov)];
-    const nums = unsourcedNumbers(texts, s.facts); if (nums.length) w.push(`has numbers no checked source carries: ${nums.join(", ")}`);
+    const nums = unsourcedNumbers(texts, s.facts, sourceNamesOf(s)); if (nums.length) w.push(`has numbers no checked source carries: ${nums.join(", ")}`);
     // One story, once: a sample that repeats one already kept (the same source, or the same headline) goes too.
     const twin = !w.length && [...seen.values()].find((k) => (s.source?.url && canonUrl(k.url) === canonUrl(s.source.url)) || likeness(k.headline, s.headline) >= 0.7);
     if (twin) w.push(`same story as an earlier sample ("${twin.headline}")`);
@@ -295,6 +295,8 @@ export function requiredOf(s) {
   if (s.kind === "brief") return base;
   return { ...base, "LinkedIn caption": s.captions?.linkedin, "Instagram caption": s.captions?.instagram, "X caption": s.captions?.x, "image headline": s.image?.headline, "image kicker": s.image?.kicker };
 }
+/** The names of the outlets and agencies a story was written from: never read as figures ("Barrie 360"). */
+const sourceNamesOf = (s) => [s.source?.name, ...(s.otherSources ?? []).map((o) => o.name), ...(s.facts ?? []).map((f) => f.sourceName)].filter(Boolean);
 const textsOf = (s) => {
   const texts = [s.headline, s.summary, s.commentary], labels = ["the headline", "the summary", "the commentary"];
   if (s.kind !== "brief") {
@@ -338,7 +340,7 @@ export async function submitStory(queueId, body) {
   fillKeywords(s);
   const names = list(body.namesInSources, 60, 120);
   const { texts, labels } = textsOf(s);
-  const why = [...refusals({ texts, labels, names, facts: s.facts, sourceUrl: s.source.url, required: requiredOf(s) }, { governmentDomains: FILE_SOURCES.governmentDomains, officialDomains: [] })];
+  const why = [...refusals({ texts, labels, names, facts: s.facts, sourceNames: sourceNamesOf(s), sourceUrl: s.source.url, required: requiredOf(s) }, { governmentDomains: FILE_SOURCES.governmentDomains, officialDomains: [] })];
   if (kind === "post" && (night?.picked ?? []).filter((p) => p.kind === "post").length >= (q.settings?.perNight?.posts ?? 2)) why.push(`already has ${q.settings?.perNight?.posts ?? 2} posts tonight; send it as a brief`);
   if (kind === "post" && (night?.picked ?? []).some((p) => p.kind === "post" && p.type === s.type)) why.push("tonight's other post is on the same subject; the two posts must be on different subjects");
   if ((night?.picked ?? []).length >= (q.settings?.perNight?.articles ?? 10)) why.push(`already has ${q.settings?.perNight?.articles ?? 10} stories tonight`);

@@ -98,6 +98,15 @@ ok("the test review is open, with the self-review date", /A test review/.test(te
 const cid = decodeURIComponent((await p.evaluate(() => location.hash)).split("/")[2]);
 await p.close();
 
+// Andrew, 15 Dec 2026: "why the extra screen?" With one review open, the president and VP go straight into it from the
+// desk's Annual review link, as the directors do; Back shows the list, with Run a review.
+p = await open(WIDE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
+await go(p);
+ok("with one review open, the VP lands straight in it, not on the list", (await p.evaluate(() => location.hash)) === `#/c/${encodeURIComponent(cid)}` || (await p.evaluate(() => location.hash)) === `#/c/${cid}`, await p.evaluate(() => location.hash));
+await go(p, "#/");
+ok("…and Back shows the list with Run a review", /Run a review/.test(await p.locator("main").innerText()));
+await p.close();
+
 // John Healy, with the review's own sign-in (no desk), on the committee: the progress, and no review of his own.
 p = await open(PHONE, { review: issueReviewSession({ email: "j.healy@ongia.ca", name: "John Healy" }) });
 await go(p, `#/c/${cid}`);
