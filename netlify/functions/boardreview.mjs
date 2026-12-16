@@ -3,7 +3,7 @@ import { verifyIdToken, signinConfig } from "./lib/auth.mjs";
 import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
-  isCommittee, isPresidentOf, peersOf, setCommittee, fullSelf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
+  isCommittee, isPresidentOf, peersOf, setCommittee, fullSelf, committeeReadsSelf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
   resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
   makeSignInLink, useSignInLink,
 } from "./lib/review.mjs";
@@ -104,12 +104,13 @@ export default async (req) => {
       grew: self?.sentAt ? self.answers.grow ?? null : null,
       goals: self?.sentAt ? self.answers.goals ?? null : null,
       // The committee reads the whole self-review, the moment it's in (Andrew, 15 Dec 2026).
-      ...(committee ? { full: fullSelf(self), selfQuestions: questionsFor(c, target) } : {}),
+      ...(committee && committeeReadsSelf(c) ? { full: fullSelf(self), selfQuestions: questionsFor(c, target) } : {}),
       facts: await factsOf(c, target.email), questions: peerQuestionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
   }
   // The committee reads anyone's whole self-review once it's sent, during the review too (Andrew, 15 Dec 2026).
   if (q("selfof") && req.method === "GET") {
     if (!committee) return fail("Only the review committee reads a director's whole self-review.", 403);
+    if (!committeeReadsSelf(c)) return fail("Whole self-reviews open to the committee once the president or the VP confirms who is on it (Review committee).", 409);
     const d = c.directors.find((x) => keyOf(x.email) === q("selfof"));
     if (!d) return fail("No such director in this review.", 404);
     return json({ name: d.name, key: keyOf(d.email), president: isPresidentOf(c, d.email), full: fullSelf(await getSelf(c, d.email)), selfQuestions: questionsFor(c, d) });
@@ -250,7 +251,7 @@ async function cycleView(c, who, { me, committee, president, manage }) {
   const phase = phaseOf(c);
   const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, rolling: !!c.rolling, selfBy: c.selfBy ?? "", closedAt: c.closedAt ?? null, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
     committee: c.committeeNames ?? c.directors.filter((d) => isCommittee(c, d.email)).map((d) => d.name), president: c.directors.find((d) => isPresidentOf(c, d.email))?.name ?? "",
-    roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR,
+    roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR, committeeReadsSelf: committeeReadsSelf(c),
     // For the president and the VP: who is on the committee now, and the board list to change it from.
     ...(manage ? { committeeEmails: c.committee ?? [], board: ((await getRoster()) ?? []).map((m) => ({ email: m.email, name: m.name })) } : {}) };
   if (me) {

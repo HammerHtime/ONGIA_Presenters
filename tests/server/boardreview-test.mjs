@@ -113,6 +113,13 @@ ok("the growth question is gone from the self-review", !c.questions.self.some((q
 ok("a colleague with no self-review shows none", (await call(E("d3"), `?cycle=${c.id}&peer=${R.keyOf(E("d4"))}`)).delivered === null);
 // Andrew, 15 Dec 2026: "the executive should be able to see what everyone wrote about themselves". The committee reads
 // the whole self-review the moment it's sent; a director who isn't on it still sees only the two answers.
+// A review started before 15 Dec 2026 (no committeeConfirmed): its committee was picked under the old rule, so whole
+// self-reviews stay closed to it until the president or the VP saves the committee once.
+{ const old = { ...(await R.getCycle(c.id)) }; delete old.committeeConfirmed; await R.putCycle(old);
+  ok("an older review: the committee doesn't see whole self-reviews yet", !("full" in (await call(E("vp"), `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`))) && (await call(E("vp"), `?cycle=${c.id}&selfof=${R.keyOf(E("d2"))}`)).status === 409);
+  ok("…and the page is told so", (await call(E("pres"), `?cycle=${c.id}`)).committeeReadsSelf === false);
+  await call(E("pres"), `?cycle=${c.id}&committee=1`, "PUT", { committee: [E("vp"), E("jh")] });
+  ok("…once the president saves the committee, it does", (await call(E("vp"), `?cycle=${c.id}&selfof=${R.keyOf(E("d2"))}`)).full?.answers && (await call(E("pres"), `?cycle=${c.id}`)).committeeReadsSelf === true); }
 { const asVp = await call(E("vp"), `?cycle=${c.id}&peer=${R.keyOf(E("d1"))}`);
   ok("on the committee, the VP reviewing d1 sees d1's whole self-review and self-ratings", asVp.full?.answers?.short === "Missed a meeting." && asVp.full.ratings && asVp.selfQuestions?.length === 4, JSON.stringify(asVp).slice(0, 300));
   ok("…a director not on it doesn't", !("full" in view) && !JSON.stringify(view).includes("Missed a meeting"));
