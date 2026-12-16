@@ -3,7 +3,7 @@ import { verifyIdToken, signinConfig } from "./lib/auth.mjs";
 import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
-  isCommittee, isPresidentOf, peersOf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
+  isCommittee, isPresidentOf, peersOf, setCommittee, fullSelf, committeeReadsSelf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
   resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
   makeSignInLink, useSignInLink,
 } from "./lib/review.mjs";
@@ -103,7 +103,26 @@ export default async (req) => {
       // …and how they helped ONGIA grow, beside the rating for it (Andrew 26 Nov 2026).
       grew: self?.sentAt ? self.answers.grow ?? null : null,
       goals: self?.sentAt ? self.answers.goals ?? null : null,
+      // The committee reads the whole self-review, the moment it's in (Andrew, 15 Dec 2026).
+      ...(committee && committeeReadsSelf(c) ? { full: fullSelf(self), selfQuestions: questionsFor(c, target) } : {}),
       facts: await factsOf(c, target.email), questions: peerQuestionsFor(c, target), comments: [c.questions.comment, ...(isPresidentOf(c, target.email) ? c.questions.presidentComments ?? [] : [])].filter(Boolean), scale: SCALE });
+  }
+  // The committee reads anyone's whole self-review once it's sent, during the review too (Andrew, 15 Dec 2026).
+  if (q("selfof") && req.method === "GET") {
+    if (!committee) return fail("Only the review committee reads a director's whole self-review.", 403);
+    if (!committeeReadsSelf(c)) return fail("Whole self-reviews open to the committee once the president or the VP confirms who is on it (Review committee).", 409);
+    const d = c.directors.find((x) => keyOf(x.email) === q("selfof"));
+    if (!d) return fail("No such director in this review.", 404);
+    return json({ name: d.name, key: keyOf(d.email), president: isPresidentOf(c, d.email), full: fullSelf(await getSelf(c, d.email)), selfQuestions: questionsFor(c, d) });
+  }
+  // The president or the VP changes the committee of a review already running; nobody is emailed.
+  if (req.method === "PUT" && q("committee")) {
+    if (!manage) return fail("Only the president and the VP can change the review committee.", 403);
+    const r = await setCommittee(c, (await req.json().catch(() => ({}))).committee, who.email, { testers: (await testersOf()).emails });
+    if (r.error) return fail(r.error);
+    await putCycle(r.cycle);
+    console.log(`review: cycle ${c.id} committee set by ${who.email} to ${r.cycle.committee.length}`);
+    return json({ committee: r.cycle.committeeNames });
   }
   if (req.method === "POST" && pk) { const r = await sendPeer(c, who.email, pk, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
   if (req.method === "POST" && q("self")) {
@@ -232,7 +251,9 @@ async function cycleView(c, who, { me, committee, president, manage }) {
   const phase = phaseOf(c);
   const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, rolling: !!c.rolling, selfBy: c.selfBy ?? "", closedAt: c.closedAt ?? null, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
     committee: c.committeeNames ?? c.directors.filter((d) => isCommittee(c, d.email)).map((d) => d.name), president: c.directors.find((d) => isPresidentOf(c, d.email))?.name ?? "",
-    roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR };
+    roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR, committeeReadsSelf: committeeReadsSelf(c),
+    // For the president and the VP: who is on the committee now, and the board list to change it from.
+    ...(manage ? { committeeEmails: c.committee ?? [], board: ((await getRoster()) ?? []).map((m) => ({ email: m.email, name: m.name })) } : {}) };
   if (me) {
     const [self, done] = await Promise.all([getSelf(c, who.email), getDone(c, who.email)]);
     const peers = peersOf(c, who.email);

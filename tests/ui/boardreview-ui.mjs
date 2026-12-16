@@ -241,6 +241,30 @@ ok("reviewing the president as a colleague: the same four director questions; hi
 await p.screenshot({ path: `${D}boardreview-president-phone.png`, fullPage: true });
 await p.close();
 
+// Andrew, 15 Dec 2026: the committee (the executive) reads everyone's whole self-review as soon as it's sent.
+p = await open(WIDE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
+await go(p, `#/c/${pid}/progress`);
+ok("on the committee, the VP's Progress names link to a sent self-review", await p.locator(`a[href="#/c/${pid}/selfof/${keyOf("president@ongia.ca")}"]`).count() === 1);
+await p.locator(`a[href="#/c/${pid}/selfof/${keyOf("president@ongia.ca")}"]`).click(); await p.waitForTimeout(1000);
+text = await p.locator("main").innerText();
+ok("…it opens his whole self-review and how he rated himself, marked committee only", /Andrew's self-review/.test(text) && /for the committee only/.test(text) && /How Andrew rated themselves/.test(text), text.slice(0, 500));
+await p.screenshot({ path: `${D}boardreview-selfof-wide.png`, fullPage: true });
+ok("no page errors (self-review)", p.errs.length === 0, p.errs.join(" | "));
+await p.close();
+// The president changes the committee of the running review; nobody is emailed.
+p = await open(PHONE, { desk: desk("president@ongia.ca", "Andrew Hammond") });
+await go(p, `#/c/${pid}`);
+ok("the review page has a folded Review committee line for the president", /Review committee · 2 · Change/.test(await p.locator("main").innerText()));
+await p.locator("summary", { hasText: "Review committee" }).click();
+await p.locator('[data-cmte="president@ongia.ca"]').check(); await p.locator("#cmtesave").click(); await p.waitForTimeout(1200);
+text = await p.locator("main").innerText();
+ok("…ticking himself and saving puts him on it", /committee: .*Andrew Hammond/.test(text) && /Review committee · 3/.test(text), text.slice(0, 400));
+await p.screenshot({ path: `${D}boardreview-committee-phone.png`, fullPage: true });
+await go(p, `#/c/${pid}/progress`);
+ok("…and he can open self-reviews from Progress at once", await p.locator(`a[href^="#/c/${pid}/selfof/"]`).count() >= 1);
+ok("no page errors (committee)", p.errs.length === 0, p.errs.join(" | "));
+await p.close();
+
 // The VP turns the review on for the board, then off again: asked, and logged.
 p = await open(WIDE, { desk: desk("vp_operations@ongia.ca", "Jacqulyn Taylor") });
 await go(p, "#/testers");

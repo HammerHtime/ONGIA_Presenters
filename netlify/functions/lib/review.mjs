@@ -239,7 +239,7 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   // access"). Ratings and comments are still stored with no reviewer on them, so the committee can't tell who said what.
   return { cycle: {
     id: `${year}-${rand().slice(0, 6).toLowerCase()}`, year, test: testersOnly || body.test === true, createdAt: new Date().toISOString(), createdBy: by,
-    ...(rolling ? { rolling: true, selfBy: body.selfBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), president: emails.includes(president) ? president : "",
+    ...(rolling ? { rolling: true, selfBy: body.selfBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), committeeConfirmed: true, president: emails.includes(president) ? president : "",
     directors: emails.map((e) => ({ email: e, name: named(e), firstYear: first.has(e) })),
     questions: JSON.parse(JSON.stringify(QUESTIONS)), facts: {}, released: {}, commitments: {}, mail: {},
   } };
@@ -434,6 +434,30 @@ export async function progressOf(c) {
       finished: !!self?.sentAt && done.peers.length >= owed && !!done.board };
   }));
 }
+
+/**
+ * The committee changed on a running review (Andrew, 15 Dec 2026: "the executive should be able to see what everyone
+ * wrote about themselves"). Anyone on the board list (a tester, on a test review); nobody is emailed. Each change is
+ * kept on the review with who made it.
+ */
+export async function setCommittee(c, emails, by, { testers = [] } = {}) {
+  const roster = (await getRoster()) ?? [];
+  const onList = new Set(roster.map((m) => lc(m.email)));
+  const named = (e) => roster.find((m) => lc(m.email) === lc(e))?.name || e;
+  const committee = [...new Set((emails ?? []).map(lc).filter((e) => onList.has(e) && (!c.test || testers.map(lc).includes(e))))];
+  if (!committee.length) return { error: "Name the review committee: at least one person." };
+  c.committee = committee; c.committeeNames = committee.map(named); c.committeeConfirmed = true;
+  c.committeeLog = [...(c.committeeLog ?? []), { at: new Date().toISOString(), by, committee }];
+  return { cycle: c };
+}
+/**
+ * Whether this review's committee may read whole self-reviews while it runs. A review started from 15 Dec 2026 chose its
+ * committee knowing that; an older one waits until the president or the VP saves its committee once (Review committee),
+ * so nobody on a committee picked under the old rule reads more than they were picked to.
+ */
+export const committeeReadsSelf = (c) => c.committeeConfirmed === true;
+/** A director's whole self-review, as sent: for the committee only, the moment it's in. Null until it is sent. */
+export const fullSelf = (self) => self?.sentAt ? { answers: self.answers ?? {}, ratings: self.ratings ?? {}, why: self.why ?? {}, sentAt: self.sentAt } : null;
 
 /** Everything a cycle has stored, for deleting it. */
 export async function deleteCycleAll(c) {
