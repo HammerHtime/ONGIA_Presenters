@@ -19,6 +19,10 @@ experts, so ONGIA's view speaks with that authority.
   wait two minutes, and ask again.
 - `POST ?submit=<queue id>` one story (JSON below). `200 { id }` = kept. `422 { refused: [...] }` = not kept: fix what
   it says **once** and send it again; if it is refused again, leave it.
+  **Except "already written up":** do not send it again. Find the story it names in `library`. If yours brings
+  something new in that case (new arrests or charges, a court step, a link to another crime), list it under `updates`
+  with that story's `storyId`; drop it only when it is the same news (Andrew, 16 Dec 2026: the U.S. Consulate accused
+  charged in the bakery shootings was a new step in the 4 Dec Project Nexus story, and was dropped instead).
 - `POST ?finish=<queue id>` `{ skipped: [{title,url,why}], updates: [...], errors: [...] }` at the end.
 
 `mode` "sample" means nothing will be sent anywhere; do the same work.
