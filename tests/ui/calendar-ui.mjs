@@ -91,6 +91,11 @@ await p.close();
   ok("Year: once its Contract signed job is done, the event is confirmed: a tick, no box", !!job && await row(p, `RBH Week ${T}`).locator(".ybar.ok").count() === 1 && await row(p, `RBH Week ${T}`).locator(".yname .cok").count() === 1, JSON.stringify(e?.tasks?.map((t) => t.what)));
   await p.screenshot({ path: new URL("calendar-tentative.png", import.meta.url).pathname, fullPage: false });
   await p.close(); }
+// Andrew, 18 Dec 2026: an RBH project with dates shows on the year, in RBH's colour, with no tentative box or tick.
+await api("/api/events", { method: "POST", body: JSON.stringify({ title: `Planning ${T}`, kind: "rbh", project: true, dayOne: `${Y}-02-15`, lastDay: `${Y}-02-18`, invite: false, board: [{ name: andrew.name, email: andrew.email, lead: true }] }) });
+p = await open(1440, 1000, { cal: "year" });
+ok("Year: an RBH project is a row, RBH teal, no tentative box, no tick", await row(p, `Planning ${T}`).count() === 1 && await colour(row(p, `Planning ${T}`).locator(".ybar")) === "rgb(31, 111, 106)" && await row(p, `Planning ${T}`).locator(".ybar.tent, .ybar.ok, .cok").count() === 0 && /^RBH project · /.test(await row(p, `Planning ${T}`).locator(".ybar").getAttribute("title")));
+await p.close();
 // List, and a phone opening on the list.
 p = await open(390, 844, {});
 ok("phone: opens on the List, every item with its dates and first names", await p.locator(".calseg .on").innerText() === "List" && /Apr 11–13/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()) && /Andrew/.test(await p.locator(".crow", { hasText: `Alberta Chiefs ${T}` }).innerText()));

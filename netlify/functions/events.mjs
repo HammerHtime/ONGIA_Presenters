@@ -772,7 +772,8 @@ async function showList(canCost = true, viewer = { key: true }) {
       // Every read for the event at once (audit 24 Nov 2026: the registrations and the contract waited on the others).
       const [people, box, guests, contract, sow] = await Promise.all([listPresenters(event.id), getInbox(event.id),
         event.room?.seats ? getAttendees(event.id) : null, canCost || event.kind !== "rbh" ? contractState(event.id) : null,
-        canCost && event.kind === "rbh" && !event.project ? getSow(event.id).catch(() => null) : null]);
+        // An RBH project's statement of work too, so its final invoice is asked for (Andrew, 18 Dec 2026).
+        canCost && event.kind === "rbh" ? getSow(event.id).catch(() => null) : null]);
       const mats = people.map((p) => materialsStatus(p, event.materialsScan ?? null));
       const seen = canCost ? event : redactEvent(event);
       return {
