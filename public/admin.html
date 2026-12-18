@@ -2607,7 +2607,10 @@ function homeQueues(events, inbox, { here = false } = {}) {
     const a = started ? { ...(ev.attention ?? {}), uninvited: [], outstanding: [] } : ev.attention ?? {};
     const where = `${esc(ev.title)} · ${esc(ev.city)}`;
     const row = (r) => ({ ev, where, ...r });
-    for (const pr of a.review ?? []) needs.push(row({ rank: 1, icon: "✎", cls: "you", title: "Review agreement", who: esc(pr.name), btn: `<button class="btn btn-gold btn-sm" data-goreview="${esc(`${ev.id}|${pr.id}`)}">Review</button>` }));
+    // Two weeks after an event ends, an agreement still waiting for review leaves the home queue (Andrew, 18 Dec 2026: "I
+    // still have action items from NGS which is long over"). It stays on the event's own page, to review there.
+    const longOver = !here && !!(ev.lastDay || ev.dayOne) && days(ev.lastDay || ev.dayOne) < -14;
+    for (const pr of longOver ? [] : a.review ?? []) needs.push(row({ rank: 1, icon: "✎", cls: "you", title: "Review agreement", who: esc(pr.name), btn: `<button class="btn btn-gold btn-sm" data-goreview="${esc(`${ev.id}|${pr.id}`)}">Review</button>` }));
     for (const pr of a.failed ?? []) needs.push(row({ rank: 0, icon: "!", cls: "late", title: "PDF not filed", who: esc(pr.name), note: "The signed copy never reached SharePoint", btn: `<button class="btn btn-gold btn-sm" data-qrefile="${esc(`${ev.id}|${pr.id}`)}">Retry filing</button>` }));
     if ((a.uninvited ?? []).length) {
       const n = a.uninvited.length;
