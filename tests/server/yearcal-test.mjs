@@ -30,8 +30,9 @@ const items = calendarItems([
   { id: "c", kind: "ongia", title: "Practice", dayOne: "2027-04-06", practice: true },
   { id: "d", kind: "rbh", title: "Website", dayOne: "2027-01-01", project: true },
 ], [{ id: "x", title: "IAGI", place: "Orlando", from: "2027-08-01", to: "2027-08-04" }]);
-ok("every RBH and ONGIA event and the conferences, not practice events or projects", items.map((i) => `${i.kind}:${i.title}`).join("|") === "ongia:Calgary Symposium|rbh:RBH ITP|ext:IAGI");
-ok("who's going, the lead first, first names", items[1].who.join(",") === "Andrew,Jacqulyn" && items[1].place === "Montreal");
+// RBH projects with dates are on it too since 18 Dec 2026 (Andrew: invoicing RBH for work that isn't a training).
+ok("every RBH and ONGIA event, RBH projects and the conferences, not practice events", items.map((i) => `${i.kind}:${i.title}`).join("|") === "rbh:Website|ongia:Calgary Symposium|rbh:RBH ITP|ext:IAGI");
+ok("who's going, the lead first, first names", items[2].who.join(",") === "Andrew,Jacqulyn" && items[2].place === "Montreal");
 
 ok("a clash: an event on a day or night I work", clashes({ from: "2027-04-06", to: "2027-04-07" }, s) && clashes({ from: "2027-04-16", to: "2027-04-16" }, s));
 ok("not one on days off, even across a week", !clashes({ from: "2027-04-09", to: "2027-04-15" }, s) && !clashes({ from: "2027-04-06", to: "2027-04-07" }, null));
@@ -60,6 +61,9 @@ ok("signed out: refused", (await call("?year=2027", "GET", null, {})).status ===
 await call("?schedule=1", "PUT", { off: true });
 ok("taken off", (await (await call("?schedule=1")).json()).schedule === null);
 
+// Andrew, 18 Dec 2026: an RBH project with dates is on the calendar, in RBH's colour, never tentative or confirmed.
+{ const it = calendarItems([{ title: "Sample project", kind: "rbh", project: true, dayOne: "2027-02-15", lastDay: "2027-02-18", board: [] }, { title: "Sample training", kind: "rbh", dayOne: "2027-03-01", city: "Laval, QC", board: [] }]);
+  ok("an RBH project is on the calendar as RBH, with no tentative or confirmed mark", it.length === 2 && it[0].kind === "rbh" && it[0].from === "2027-02-15" && !("status" in it[0]) && it[1].status === "tentative", JSON.stringify(it)); }
 // Andrew, 15 Dec 2026: family vacations on the calendar "that I only have access to and I can only see".
 console.log("— my own dates");
 ok("none to start", (await (await call("?mydates=1")).json()).dates.length === 0);

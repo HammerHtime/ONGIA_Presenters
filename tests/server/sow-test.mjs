@@ -192,4 +192,11 @@ ok("a lead cannot make a new event an RBH event", made.status === 201 && made.ev
 ok("a lead cannot delete an RBH event", (await call(events, `/api/events?id=${hot.id}`, "DELETE", undefined, LEAD)).status === 403 && !!(await getEv(hot.id)));
 ok("the president can", (await call(events, `/api/events?id=${hot.id}`, "DELETE", undefined, PRES)).status === 200 && !(await getEv(hot.id)));
 
+// Andrew, 18 Dec 2026: an RBH project is invoiced too, so the events list carries its statement of work's status and the
+// home screen asks for its final invoice once its finish has passed (invoiceDue in admin.html).
+{ const pj = await mk({ kind: "rbh", project: true, title: "Sample project", city: "", dayOne: "2026-01-05", lastDay: "2026-01-09", province: "ON", invoicePrefix: "pj" });
+  await call(sowFn, `/api/sow?event=${pj.id}&create=1`, "POST", { from: "standard" });
+  const listed = (await call(events, "/api/events", "GET", undefined, as("president@ongia.ca"))).events.find((e) => e.id === pj.id);
+  ok("an RBH project's statement of work status is on the events list", pj.project === true && typeof listed?.sowStatus === "string", JSON.stringify({ project: pj.project, sow: listed?.sowStatus })); }
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

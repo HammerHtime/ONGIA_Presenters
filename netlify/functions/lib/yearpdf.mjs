@@ -40,8 +40,9 @@ export function calendarItems(events, confs = []) {
   const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ""));
   const first = (n) => String(n ?? "").trim().split(/\s+/)[0];
   return [
-    ...events.filter((e) => ok(e.dayOne) && !e.practice && !e.project).map((e) => ({ kind: e.kind === "rbh" ? "rbh" : "ongia", title: String(e.title ?? ""),
-      status: confirmedEvent(e) ? "confirmed" : "tentative",
+    // An RBH project with dates too (Andrew, 18 Dec 2026), in RBH's colour; it has no contract, so neither mark.
+    ...events.filter((e) => ok(e.dayOne) && !e.practice).map((e) => ({ kind: e.kind === "rbh" ? "rbh" : "ongia", title: String(e.title ?? ""),
+      ...(e.project ? {} : { status: confirmedEvent(e) ? "confirmed" : "tentative" }),
       place: String(e.city ?? "").replace(/,\s*[A-Z]{2}$/, ""), from: e.dayOne, to: ok(e.lastDay) && e.lastDay >= e.dayOne ? e.lastDay : e.dayOne,
       who: [...(e.board ?? [])].sort((a, b) => !!b.lead - !!a.lead).map((m) => first(m.name || String(m.email ?? "").split("@")[0])).filter(Boolean) })),
     ...confs.filter((c) => ok(c.from)).map((c) => ({ kind: "ext", title: String(c.title ?? ""), place: String(c.place ?? ""), from: c.from, to: ok(c.to) && c.to >= c.from ? c.to : c.from, who: [] })),

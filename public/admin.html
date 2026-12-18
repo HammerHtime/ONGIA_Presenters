@@ -2619,8 +2619,8 @@ function homeQueues(events, inbox, { here = false } = {}) {
     // The names and agencies list for RBH, due two days before (audit 24 Nov 2026: it showed on the events list only).
     if (rbhListDue(ev)) needs.push(row({ rank: 1, icon: "!", cls: "late", title: "List for RBH due", who: "Names and agencies", note: "Two days before the event",
       btn: here ? `<button class="btn btn-ghost btn-sm" data-gotab="communications">Open it</button>` : `<button class="btn btn-ghost btn-sm" data-goev="${esc(ev.id)}">Open event</button>` }));
-    if (invoiceDue(ev)) needs.push(row({ rank: 1, icon: "$", cls: "late", title: "Send RBH the final invoice", who: ev.sowStatus === "approved" ? "Statement of work approved" : "Statement of work not approved yet", note: "The event is over",
-      btn: here ? `<button class="btn btn-ghost btn-sm" data-gotab="money">Open it</button>` : `<button class="btn btn-ghost btn-sm" data-goev="${esc(ev.id)}">Open event</button>` }));
+    if (invoiceDue(ev)) needs.push(row({ rank: 1, icon: "$", cls: "late", title: "Send RBH the final invoice", who: ev.sowStatus === "approved" ? "Statement of work approved" : "Statement of work not approved yet", note: ev.project ? "The project's finish date has passed" : "The event is over",
+      btn: here ? `<button class="btn btn-ghost btn-sm" data-gotab="money">Open it</button>` : `<button class="btn btn-ghost btn-sm" data-goev="${esc(ev.id)}">${ev.project ? "Open project" : "Open event"}</button>` }));
     if (blockers.length) needs.push(row({ rank: 0, icon: "!", cls: "late", title: "Event is blocked", who: esc(blockers.map((b) => b.short).join(", ")), btn: `<button class="btn btn-ghost btn-sm" data-goev="${esc(ev.id)}">Fix it</button>` }));
     const due = ev.noDeadlines ? null : ev.deadlines?.agreement;
     const out = a.outstanding ?? [];
@@ -2740,7 +2740,8 @@ const HOTEL_F = () => { try { return sessionStorage.getItem("ongia-hotel-f") || 
 /** An RBH event whose names and agencies list is due (two days before, until the first day) and hasn't gone. */
 // A finished RBH event whose final invoice hasn't gone (Andrew 26 Nov 2026: one of the three things that should still
 // alert after an event). Only where its statement of work is on the desk; the president's and the VP's to see.
-const invoiceDue = (ev) => ev.kind === "rbh" && !ev.project && typeof ev.sowStatus === "string" && !["invoiced", "paid"].includes(ev.sowStatus)
+// An RBH project too, once its target finish has passed (Andrew, 18 Dec 2026: "invoice them and track costs for final invoice").
+const invoiceDue = (ev) => ev.kind === "rbh" && typeof ev.sowStatus === "string" && !["invoiced", "paid"].includes(ev.sowStatus)
   && !!(ev.lastDay || ev.dayOne) && (ev.lastDay || ev.dayOne) < todayIso();
 const rbhListDue = (ev) => {
   if (ev.kind !== "rbh" || ev.project || ev.practice || !ev.dayOne || (ev.rbhList?.sent ?? []).length) return false;
@@ -3561,7 +3562,8 @@ let CAL_SHOW = { ongia: true, rbh: true, ext: true }, CAL_WHO = "";
 function calItems(events, confs) {
   const nameOf = (email) => ROSTER.find((m) => String(m.email ?? "").toLowerCase() === email)?.name || email.split("@")[0];
   const items = [
-    ...events.filter((e) => isDate(e.dayOne) && !e.practice && !e.project).map((e) => ({ key: `e:${e.id}`, kind: e.kind === "rbh" ? "rbh" : "ongia", title: e.title, place: e.city ?? "",
+    // An RBH project with dates shows too, in RBH's colour, never tentative (Andrew, 18 Dec 2026): it has no hotel contract.
+    ...events.filter((e) => isDate(e.dayOne) && !e.practice).map((e) => ({ key: `e:${e.id}`, kind: e.kind === "rbh" ? "rbh" : "ongia", title: e.title, place: e.city ?? "", proj: !!e.project,
       from: e.dayOne, to: isDate(e.lastDay) && e.lastDay >= e.dayOne ? e.lastDay : e.dayOne, ev: e, ok: hotelLocked(e),
       people: [...(e.board ?? [])].sort((a, b) => !!b.lead - !!a.lead).map((m) => ({ name: m.name || m.email, email: String(m.email ?? "").toLowerCase(), lead: !!m.lead })) })),
     ...confs.map((c) => ({ key: `c:${c.id}`, kind: "ext", title: c.title, place: c.place ?? "", from: c.from, to: c.to || c.from, conf: c, role: c.role,
@@ -3582,11 +3584,11 @@ const calWhen = (a, b) => { const A = new Date(`${a}T12:00`), B = new Date(`${b}
   return `${MONTHS[A.getMonth()]} ${A.getDate()}${a === b ? "" : A.getMonth() === B.getMonth() ? `–${B.getDate()}` : ` – ${MONTHS[B.getMonth()]} ${B.getDate()}`}`; };
 const calIni = (i) => i.people.map((p) => p.lead ? `<u>${esc(p.ini)}</u>` : esc(p.ini)).join(" / ");
 const calFirst = (i) => i.people.map((p) => p.lead ? `<u>${esc(p.first)}</u>` : esc(p.first)).join(", ");
-const calTip = (i) => `${i.ev ? (i.ok ? "Confirmed · " : "Tentative, no signed contract · ") : ""}${i.title} · ${calWhen(i.from, i.to)}${i.place ? ` · ${i.place}` : ""}${i.people.length ? ` · ${i.people.map((p) => p.name + (p.lead ? " (lead)" : "")).join(", ")}` : ""}`;
+const calTip = (i) => `${i.proj ? "RBH project · " : i.ev ? (i.ok ? "Confirmed · " : "Tentative, no signed contract · ") : ""}${i.title} · ${calWhen(i.from, i.to)}${i.place ? ` · ${i.place}` : ""}${i.people.length ? ` · ${i.people.map((p) => p.name + (p.lead ? " (lead)" : "")).join(", ")}` : ""}`;
 // Tentative or confirmed (Andrew, 15 Dec 2026): an event with no signed contract has a dashed yellow box; a confirmed
 // one, a green tick before its name. Confirmed is the Hotel column's Confirmed: the "Contract signed" job done.
-const calSt = (i) => i.ev ? (i.ok ? " ok" : " tent") : "";
-const calMark = (i) => i.ev && i.ok ? `<i class="cok" aria-label="Confirmed" title="Confirmed: contract signed">✓</i>` : "";
+const calSt = (i) => i.ev && !i.proj ? (i.ok ? " ok" : " tent") : "";
+const calMark = (i) => i.ev && !i.proj && i.ok ? `<i class="cok" aria-label="Confirmed" title="Confirmed: contract signed">✓</i>` : "";
 const calOpen = (i) => i.ev ? `data-goev="${esc(i.ev.id)}"` : `data-conf="${esc(i.conf.id)}"`;
 
 function calYear(items, events, year, today) {
