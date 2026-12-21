@@ -21,7 +21,9 @@ const answers = (p) => ({ first: p.first, last: p.last, email: p.email, phone: "
   media: { photo: { internal: "yes", public: "yes" }, materials: { internal: "yes", public: "no" }, summary: { internal: "yes", public: "yes" }, bio: { internal: "yes", public: "yes" } }, sensitive: "no", signature: `${p.first} ${p.last}`, agreed: true, language: "en" });
 for (const p of [jordan, casey]) await fetch(`${S}/api/agreement?t=${p.token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(answers(p)) });
 await api(`/api/review?event=${ev.id}&presenter=${casey.id}&action=approve`, { method: "POST", body: JSON.stringify({ approverName: "Andrew Hammond", attest: true, covers: {} }) });
-const reply = (await api(`/api/reply?event=${ev.id}`, { method: "PUT", body: "{}" })).reply;
+// Answers due tomorrow, before the welcome letter goes (two days from now): left to itself the answer-by date is "this
+// Friday", which put the rows in a different date order on a Saturday to Tuesday, and the order check failed then.
+const reply = (await api(`/api/reply?event=${ev.id}`, { method: "PUT", body: JSON.stringify({ replyBy: shift(1) }) })).reply;
 await api(`/api/survey?event=${ev.id}`, { method: "PUT", body: JSON.stringify({ open: true, mode: "end", sendOn: shift(17), sessions: [{ id: "sa", day: ev.dayOne, title: "Following the Money", presenters: ["Jordan Avery"] }] }) });
 
 const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });

@@ -14,15 +14,15 @@ _Last updated: 21 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-Nothing. Published 21 Dec 2026: the SOW lines on a phone as one row each, tapped to open (`sow-phone-list`), and an
-agreement still waiting for review leaving the home queue two weeks after its event ends (`queue-stale-reviews`).
+Nothing. Published 21 Dec 2026: the audit-page test's fix (`auditfixes-test`, test only, nothing on the site changed),
+after the SOW phone rows and the home-queue fix earlier the same day.
 
 When Andrew says "publish", merge everything waiting in one go.
 
 ## Known
 
-- `tests/ui/auditfixes-ui.mjs` fails on `main` as well (two "three rows, in date order" checks and one French resend
-  check). It looks date-dependent and predates the SOW work. Not yet looked into.
+- Nothing open. (The French "press Send again" check in `auditfixes` failed once on 20 Dec, during a run where files were
+  set aside mid-test; it didn't come back in four runs since.)
 
 ## Half-finished
 
