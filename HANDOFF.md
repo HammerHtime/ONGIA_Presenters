@@ -14,9 +14,8 @@ _Last updated: 21 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-| Branch | What it does | Checked |
-|---|---|---|
-| `auditfixes-test` | Test only, nothing on the site changes. The audit-page test let the food-allergy answer-by date default to "this Friday", so its date-order check failed Saturday to Tuesday. It now sets the date itself. | Passed 4 times in a row on a Monday, when it used to fail |
+Nothing. Published 21 Dec 2026: the audit-page test's fix (`auditfixes-test`, test only, nothing on the site changed),
+after the SOW phone rows and the home-queue fix earlier the same day.
 
 When Andrew says "publish", merge everything waiting in one go.
 
