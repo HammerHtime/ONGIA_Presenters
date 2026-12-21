@@ -111,18 +111,20 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
   await p.locator('.etab[data-tab="money"]').click(); await p.waitForTimeout(1200);
   const fold = p.locator("#sowcard"); if (!(await fold.evaluate((d) => d.open))) await fold.locator("summary").first().click();
   const amount = tag === "wide" ? "1234" : "4321";
+  if (tag === "phone") await p.locator("#sw-table tr[data-i] .ln-sum").first().click();   // one row per line on a phone: tap to open (Andrew 20 Dec 2026)
   await p.locator("#sw-table .ln-est").first().fill(amount); await p.waitForTimeout(2600);
   const sow = (await api(`/api/sow?event=${rbh.id}`)).sow;
   ok(`${tag}: a line's estimate saves as it is typed`, sow.lines[0].estimate === Number(amount), sow.lines[0].estimate);
   ok(`${tag}: the button says Saved ✓`, /Saved ✓/.test(await p.locator("#sw-save").innerText()));
   // A new line keeps its id from one save to the next, so it stays the same line.
-  if (tag === "wide") {
+  {
     await p.locator("#sw-add").click(); await p.waitForTimeout(1500);
-    await p.locator("#sw-table .ln-name").last().fill(`Parking ${T}`); await p.waitForTimeout(2600);
-    const one = (await api(`/api/sow?event=${rbh.id}`)).sow.lines.find((l) => l.name === `Parking ${T}`);
+    await p.locator("#sw-table .ln-name").last().fill(`Parking ${T} ${tag}`); await p.waitForTimeout(2600);
+    const one = (await api(`/api/sow?event=${rbh.id}`)).sow.lines.find((l) => l.name === `Parking ${T} ${tag}`);
     await p.locator("#sw-table .ln-est").last().fill("50"); await p.waitForTimeout(2600);
-    const lines = (await api(`/api/sow?event=${rbh.id}`)).sow.lines.filter((l) => l.name === `Parking ${T}`);
+    const lines = (await api(`/api/sow?event=${rbh.id}`)).sow.lines.filter((l) => l.name === `Parking ${T} ${tag}`);
     ok(`${tag}: a line added and typed into is saved once, and stays the same line`, !!one && lines.length === 1 && lines[0].id === one.id && lines[0].estimate === 50, JSON.stringify(lines));
+    if (tag === "phone") ok(`${tag}: the new line opens by itself and stays open while it saves`, (await p.locator("#sw-table tr.open").count()) === 1 && (await p.locator("#sw-table tr.open .ln-name").inputValue()) === `Parking ${T} ${tag}`);
   }
   ok(`${tag}: fits, no page errors`, (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) && !p.errs.length, p.errs.join(" | "));
   await p.close();
