@@ -69,6 +69,10 @@ for (const [w, h, tag] of [[390, 844, "phone"], [1280, 900, "laptop"]]) {
     ok(`${tag}: one line per bill: name, total, what's missing`, /Delta Victoria[\s\S]*\$19,734\.87[\s\S]*\$5,600\.00 not claimed/.test(row), row);
     await p.locator("#sw-hotel").scrollIntoViewIfNeeded(); await p.evaluate(() => window.scrollBy(0, -200)); await p.locator("#sw-hotel").screenshot({ path: D + `hotelbill-saved-${tag}.png` });
   }
+  if (tag === "phone") {
+    const i = await p.evaluate(() => [...document.querySelectorAll("#sw-table tr[data-i]")].findIndex((tr) => /F&B/.test(tr.querySelector(".ln-name")?.value ?? "")));
+    await p.locator("#sw-table tr[data-i] .ln-sum").nth(Math.max(0, i)).click();
+  }   // one row per line on a phone: tap to open (Andrew 20 Dec 2026)
   const tbl = await p.locator("#sw-table").innerText();
   ok(`${tag}: the lines carry the breakdown: F&B $10,883.56 from the hotel bill`, /\$10,883\.56[\s\S]*from the hotel bill/.test(tbl), tbl.slice(0, 600));
   ok(`${tag}: Hotel keeps the guest's own room plus the hotel's share`, /\$6,103\.42/.test(tbl), tbl.slice(0, 600));
