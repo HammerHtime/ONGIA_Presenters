@@ -36,6 +36,18 @@ for (const [w, h, tag] of [[1280, 900, "laptop"], [390, 844, "phone"]]) {
   await p.locator('.etab[data-tab="money"]').click(); await p.waitForTimeout(1200);
   const fold = p.locator("#sowcard"); if (!(await fold.evaluate((d) => d.open))) await fold.locator("summary").first().click();
   await p.waitForTimeout(500);
+  // On a phone each line is one row, opened with a tap (Andrew 20 Dec 2026: "really hard to read ... confusing").
+  const open = async (sel) => { if (tag === "phone") { await p.locator(`${sel} .ln-sum`).click(); await p.waitForTimeout(200); } };
+  if (tag === "phone") {
+    const rows = await p.evaluate(() => [...document.querySelectorAll("#sw-table tbody tr[data-i]")].map((tr) => ({ h: Math.round(tr.getBoundingClientRect().height), nm: tr.querySelector(".s-nm").textContent, amt: tr.querySelector(".s-amt").textContent, sub: tr.querySelector(".s-sub").textContent, inputs: [...tr.querySelectorAll("input,select")].filter((e) => e.offsetParent).length })));
+    ok(`${tag}: closed, every line is one short row (under 70px), with no boxes showing`, rows.length === 7 && rows.every((r) => r.h <= 70 && !r.inputs), JSON.stringify(rows.map((r) => [r.h, r.inputs])));
+    ok(`${tag}: each row says its name, its type and the invoice amount`, rows.every((r) => r.nm && /^\$[\d,]+\.\d\d$/.test(r.amt) && /^(Fixed fee|At cost)/.test(r.sub)), JSON.stringify(rows.slice(0, 2)));
+    ok(`${tag}: Travel's row says how it compares to its estimate`, / under| over|on the SOW estimate|no receipts yet/.test(rows.find((r) => r.nm === "Travel")?.sub ?? ""), JSON.stringify(rows.find((r) => r.nm === "Travel")));
+    ok(`${tag}: one heading above the rows says to tap one, and that the amounts are the invoice`, /tap one to change it[\s\S]*Invoice/i.test(await p.locator(".swphead").innerText()));
+    await p.locator("#sw-table").screenshot({ path: D + `sow-lines-closed-${tag}.png` });
+    await open("#sw-table tbody tr[data-i]:first-child");
+    ok(`${tag}: tapped, the row opens with its boxes, and only that one`, (await p.locator("#sw-table tr.open").count()) === 1 && await p.locator("#sw-table tr.open .ln-act").isVisible());
+  }
   const card = await fold.boundingBox(), table = await p.locator("#sw-table").boundingBox();
   ok(`${tag}: the lines fit inside the card, nothing runs off the side`, table.x + table.width <= card.x + card.width + 1 && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), JSON.stringify({ card, table }));
   // Every row's first boxes on one line, the first row too (Andrew 29 Oct 2026: "the boxes in the row for hotel seem off").
@@ -46,12 +58,13 @@ for (const [w, h, tag] of [[1280, 900, "laptop"], [390, 844, "phone"]]) {
   // Approved: what RBH agreed to looks fixed; the invoice amounts stand out (Andrew 29 Oct 2026).
   const look = await p.evaluate(() => { const tr = document.querySelector("#sw-table tbody tr[data-i]"), cs = (c) => getComputedStyle(tr.querySelector("." + c));
     return { locked: document.getElementById("sw-table").classList.contains("locked"), estDisabled: tr.querySelector(".ln-est").disabled, estBorder: cs("ln-est").borderTopStyle, estBg: cs("ln-est").backgroundColor, actBg: cs("ln-act").backgroundColor, actDisabled: tr.querySelector(".ln-act").disabled }; });
-  ok(`${tag}: approved, the agreed name, type and estimate look fixed (dashed, no fill) and can't be typed in; the invoice amount is white and can`,
-    look.locked && look.estDisabled && look.estBorder === "dashed" && look.estBg === "rgba(0, 0, 0, 0)" && look.actBg === "rgb(255, 255, 255)" && !look.actDisabled, JSON.stringify(look));
+  ok(`${tag}: approved, the agreed name, type and estimate look fixed (${tag === "phone" ? "plain text" : "dashed, no fill"}) and can't be typed in; the invoice amount is white and can`,
+    look.locked && look.estDisabled && look.estBorder === (tag === "phone" ? "none" : "dashed") && look.estBg === "rgba(0, 0, 0, 0)" && look.actBg === "rgb(255, 255, 255)" && !look.actDisabled, JSON.stringify(look));
   if (tag === "laptop") ok(`${tag}: the heading says the estimates are agreed with RBH`, /agreed with RBH/.test(await p.locator("#sw-table thead").innerText()));
   if (tag === "laptop") ok(`${tag}: one heading line above them says Line, Type, SOW estimate`, /Line\s+Type\s+SOW estimate/i.test(await p.locator("#sw-table thead").innerText()), await p.locator("#sw-table thead").innerText());
-  const name = await p.locator('#sw-table .ln-name').first().boundingBox();
-  ok(`${tag}: a line's name has room to be read`, name.width >= 240, `${name.width}px`);
+  const name = await p.locator(tag === "phone" ? "#sw-table tr.open .s-nm" : "#sw-table .ln-name").first().boundingBox();
+  ok(`${tag}: a line's name has room to be read`, name.width >= (tag === "phone" ? 200 : 240), `${name.width}px`);
+  await open('#sw-table tr:has(.ln-name[value="Travel"])');
   const inv = p.locator('#sw-table tr:has(.ln-name[value="Travel"]) td.inv');
   ok(`${tag}: each box says what it is (Invoice amount, vs estimate, Receipts so far)`, await inv.evaluate((e) => getComputedStyle(e, "::before").content.includes("Invoice amount"))
     && await p.locator('#sw-table tr:has(.ln-name[value="Travel"]) td.v').evaluate((e) => getComputedStyle(e, "::before").content.includes("vs estimate")));

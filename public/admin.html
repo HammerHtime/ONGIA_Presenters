@@ -1186,7 +1186,44 @@
     .swt td.t::before,.swt td.est::before{display:block}
     .swt td.b{text-align:left}
   }
+  /* On a phone, one line per row (Andrew 20 Dec 2026: "the layout of the SOWs on an iPhone is really hard to read"):
+     the name, a short grey line (type, and how the invoice compares) and the amount; tap to open it and change it. */
+  .swt td.sum,.swphead,.swt td.b .lb{display:none}
+  @container (max-width:600px){
+    .swphead{display:flex;justify-content:space-between;font:500 11px var(--fu);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:6px 0;border-bottom:2px solid var(--navy);margin-top:12px}
+    .swt{margin-top:0}
+    .swt tr{grid-template-areas:"sum sum" "name name" "desc desc" "type est" "rc rc" "inv vs" "btn btn";padding:0}
+    .swt.noact tr{grid-template-areas:"sum sum" "name name" "desc desc" "type est" "rc rc" "btn btn"}
+    .swt tr.oth{padding:0 8px}
+    .swt td.sum{display:block;grid-area:sum}
+    .swt tr:not(.open){display:block} .swt tr:not(.open) > td:not(.sum){display:none}
+    .swt tr.open{padding-bottom:12px;background:#fff;box-shadow:inset 3px 0 0 var(--gold);padding-left:12px;padding-right:8px}
+    .swt tr.open td.sum{margin:0 -8px 0 -12px}
+    .ln-sum{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:7px 0;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+    .swt tr.open .ln-sum{padding-left:12px;padding-right:8px}
+    .ln-sum .s-l{flex:1;min-width:0;display:flex;flex-direction:column}
+    .ln-sum .s-nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ln-sum .s-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ln-sum .s-sub .over,.ln-sum .s-sub .under{font-weight:600}
+    .ln-sum .s-amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .ln-sum .s-chev{color:#b5b0a3;font-size:20px;line-height:1;transition:transform .15s}
+    .swt tr.open .s-chev{transform:rotate(90deg)}
+    .swt tr.added .ln-sum .s-nm::after{content:" · new";color:#7a5b10;font-weight:600;font-size:12px}
+    /* Opened: what RBH agreed to reads as plain text, the invoice amount is the box to type in, and the vs-estimate
+       is already on the row above. */
+    .swt.locked tr.open .ln-name:disabled{display:none}
+    .swt.locked tr.open:not(.added):not(.oth){grid-template-areas:"sum sum" "desc desc" "type est" "rc rc" "inv vs" "btn btn"}
+    .swt.locked tr.open .ln-type:disabled,.swt.locked tr.open .ln-est:disabled{border:0;padding:0;min-height:0;background:none}
+    .swt tr.open td.v{display:none}
+    .swt tr.open td.inv{grid-column:1/-1}
+    .swt td.b .ar{display:none} .swt td.b .lb{display:inline}
+    .swt td.b .mini{border:0;background:none;padding:4px 0;margin-right:14px;color:var(--navy);font-weight:600;min-height:0}
+    .swt td.b .mini:disabled{display:none}
+    .swt tr:not(:has(td.b .mini:enabled)) td.b{display:none}
+    .swt tr.added td{background:none} .swt tr.added{background:var(--gold-pale)}
+  }
   @media (max-width:760px){ .swbottom{grid-template-columns:1fr} }
+  @media (max-width:600px){ #sw-add + .hint{display:block;margin:8px 0 0 !important;font-size:12.5px;line-height:1.45} }
   /* The totals and the tax settings (Andrew 29 Oct 2026: "some layout issues with the total and also the tax info
      layout seems off and sloppy"): side by side only where both have room, the figures on one line and lined up. */
   .sow{container-type:inline-size}
@@ -9189,6 +9226,9 @@ function wireSow(ev, S, { onSums = null } = {}) {
   }
   const sow = JSON.parse(JSON.stringify(S.sow));
   let locked = S.locked, dirty = false, changes = S.changedSinceSent ?? [];
+  // On a phone each line is one row, opened with a tap to change it (Andrew 20 Dec 2026): the one open, by line id.
+  let openLine = null;
+  const SUM = (key) => `<td class="sum"><button type="button" class="ln-sum" data-open="${esc(key)}" aria-expanded="${openLine === key}"><span class="s-l"><span class="s-nm"></span><span class="s-sub"></span></span><span class="s-amt"></span><span class="s-chev" aria-hidden="true">›</span></button></td>`;
   SOW_DIRTY = () => dirty;
   const body = document.getElementById("sw-body");
   const $ = (id) => document.getElementById(id);
@@ -9233,16 +9273,16 @@ function wireSow(ev, S, { onSums = null } = {}) {
       <div class="row2"><div class="field"><label for="sw-note">Note on the page (shows in red; optional)</label><input id="sw-note" value="${esc(sow.program.note)}" placeholder="Expecting a large class this training (10-12 ppl)"></div>
         <div class="row2" style="margin:0"><div class="field"><label for="sw-idate">Invoice date</label><input id="sw-idate" type="date" value="${esc(sow.invoiceDate ?? "")}"></div>
         <div class="field"><label for="sw-due">Due date</label><input id="sw-due" type="date" value="${esc(sow.dueDate ?? "")}"></div></div></div>
-      <div class="swwrap"><table class="swt${act ? "" : " noact"}${anyRc ? " hasrc" : ""}${locked ? " locked" : ""}" id="sw-table"><thead><tr><th>Line</th><th>Type</th><th>SOW estimate${locked ? ` <span class="swlock" title="Agreed with RBH. Click Edit amounts and type EDIT if RBH agrees to a change.">🔒 agreed with RBH</span>` : ""}</th>${anyRc ? `<th class="rcv">Receipts so far</th>` : ""}<th class="act">Invoice amount</th><th class="act">vs estimate</th><th></th></tr></thead><tbody>
-        ${sow.lines.map((l, i) => `<tr data-i="${i}"${l.added ? ` class="added"` : ""}><td class="nm"><input class="ln-name" value="${esc(l.name)}" aria-label="Line name"${locked && !l.added ? " disabled" : ""}>
+      <div class="swwrap"><div class="swphead"><span>Lines · tap one to change it</span><span>${act ? "Invoice" : "SOW estimate"}</span></div><table class="swt${act ? "" : " noact"}${anyRc ? " hasrc" : ""}${locked ? " locked" : ""}" id="sw-table"><thead><tr><th>Line</th><th>Type</th><th>SOW estimate${locked ? ` <span class="swlock" title="Agreed with RBH. Click Edit amounts and type EDIT if RBH agrees to a change.">🔒 agreed with RBH</span>` : ""}</th>${anyRc ? `<th class="rcv">Receipts so far</th>` : ""}<th class="act">Invoice amount</th><th class="act">vs estimate</th><th></th></tr></thead><tbody>
+        ${sow.lines.map((l, i) => `<tr data-i="${i}" class="${[l.added ? "added" : "", openLine === l.id ? "open" : ""].join(" ").trim()}">${SUM(l.id)}<td class="nm"><input class="ln-name" value="${esc(l.name)}" aria-label="Line name"${locked && !l.added ? " disabled" : ""}>
             <input class="ln-desc" value="${esc(l.description)}" placeholder="Description (optional)" aria-label="Description">${l.added ? `<div class="addtag">${locked ? "Added after approval · no agreed amount · on the invoice only" : "Added after approval · type an estimate to put it on the SOW"}</div>` : ""}</td>
           <td class="t" data-l="Type"><select class="ln-type"${locked && !l.added ? " disabled" : ""}><option value="fixed"${l.type === "fixed" ? " selected" : ""}>Fixed fee</option><option value="cost"${l.type === "cost" ? " selected" : ""}>At cost</option></select></td>
           <td class="n est" data-l="SOW estimate"><input class="ln-est money" type="text" inputmode="decimal" autocomplete="off" value="${l.estimate ? usd(l.estimate) : ""}" placeholder="${l.added && locked ? "not in the SOW" : "$0.00"}" aria-label="SOW estimate in dollars"${locked ? " disabled" : ""}></td>
           ${rcCell(l)}
           <td class="n act inv" data-l="Invoice amount"><input class="ln-act money" type="text" inputmode="decimal" autocomplete="off" value="${l.actual !== null && l.actual !== undefined ? usd(l.actual) : ""}" aria-label="Invoice amount in dollars"></td>
           <td class="v act" data-l="vs estimate"></td>
-          <td class="b"><button class="mini ghost" data-up="${i}" title="Move up"${locked ? " disabled" : ""}>↑</button> <button class="mini ghost" data-down="${i}" title="Move down"${locked ? " disabled" : ""}>↓</button> <button class="mini ghost" data-rm="${i}" title="${l.receiptCount ? "There are receipts against this line" : "Remove the line"}"${(locked && !l.added) || l.receiptCount ? " disabled" : ""}>✕</button></td></tr>`).join("")}
-        ${act || sow.receiptsOther ? `<tr class="oth"><td class="nm"><b>Other</b> <span class="hint">receipts that fit no line</span>${sow.otherNotes?.length ? `<div class="rcl">${esc(sow.otherNotes.join("; "))}</div>` : ""}</td>
+          <td class="b"><button class="mini ghost" data-up="${i}" title="Move up"${locked || !i ? " disabled" : ""}><span class="ar">↑</span><span class="lb">Move up</span></button> <button class="mini ghost" data-down="${i}" title="Move down"${locked || i === sow.lines.length - 1 ? " disabled" : ""}><span class="ar">↓</span><span class="lb">Move down</span></button> <button class="mini ghost" data-rm="${i}" title="${l.receiptCount ? "There are receipts against this line" : "Remove the line"}"${(locked && !l.added) || l.receiptCount ? " disabled" : ""}><span class="ar">✕</span><span class="lb">Remove</span></button></td></tr>`).join("")}
+        ${act || sow.receiptsOther ? `<tr class="oth${openLine === "oth" ? " open" : ""}">${SUM("oth")}<td class="nm"><b>Other</b> <span class="hint">receipts that fit no line</span>${sow.otherNotes?.length ? `<div class="rcl">${esc(sow.otherNotes.join("; "))}</div>` : ""}</td>
           <td class="t" data-l="Type"><span class="hint">At cost</span></td>
           <td class="n est" data-l="SOW estimate"><span class="hint">–</span></td>${anyRc ? `<td class="rcv" data-l="Receipts so far">${sow.otherCount ? `<b>${usd(sow.receiptsOther)}</b><div class="rcl">${sow.otherCount} receipt${sow.otherCount === 1 ? "" : "s"}</div>` : `<span class="hint">–</span>`}</td>` : ""}<td class="n act inv" data-l="Invoice amount"><input id="sw-oth" class="money" type="text" inputmode="decimal" autocomplete="off" value="${sow.otherActual !== null && sow.otherActual !== undefined ? usd(sow.otherActual) : ""}" aria-label="Other, in dollars"></td><td class="v act" data-l="vs estimate"></td><td class="b"></td></tr>` : ""}
       </tbody></table></div>
@@ -9380,6 +9420,10 @@ function wireSow(ev, S, { onSums = null } = {}) {
       ph.placeholder = usd(r2(numOrNull(sow.receiptsOther) ?? 0));
       ph.title = auto ? "Worked out from the receipts filed under Other. Type an amount to overwrite it." : "Typed by hand. Clear the box to go back to the receipts.";
       ph.closest("tr").querySelector(".v").innerHTML = d ? `<span class="over">+${usd(d)}</span>` : `<span style="color:var(--muted)">–</span>`;
+      const tr = ph.closest("tr");
+      tr.querySelector(".s-nm").textContent = "Other";
+      tr.querySelector(".s-sub").innerHTML = sow.otherCount ? `${sow.otherCount} receipt${sow.otherCount === 1 ? "" : "s"} that fit no line` : "Receipts that fit no line";
+      tr.querySelector(".s-amt").textContent = act.other ? usd(act.other) : "–";
     }
     body.querySelectorAll("#sw-table tbody tr[data-i]").forEach((tr) => {
       const i = +tr.dataset.i, l = sow.lines[i], e = est.lines[i].amount, a = act.lines[i].amount, auto = l.actual === null;
@@ -9387,6 +9431,15 @@ function wireSow(ev, S, { onSums = null } = {}) {
       ph.placeholder = usd(auto ? a : e) + (auto && l.type === "cost" && !a ? " (no receipts yet)" : "");
       ph.title = auto ? (l.type === "fixed" ? "Worked out: the estimate (a fixed fee). Type an amount to overwrite it." : "Worked out from the receipts. Type an amount to overwrite it.") : "Typed by hand. Clear the box to go back to the worked-out amount.";
       const d = a - e;
+      // The one-row summary a phone shows: name, then type and how it compares, then the amount that matters now.
+      const sub = [l.type === "fixed" ? "Fixed fee" : "At cost"];
+      if (l.added) sub.push("added after approval");
+      if (showAct) sub.push(l.type === "cost" && auto && !a ? "no receipts yet" : Math.abs(d) < 0.005 ? (e ? "on the SOW estimate" : "no SOW estimate")
+        : `<span class="${d > 0 ? "over" : "under"}">${usd(Math.abs(d))} ${d > 0 ? "over" : "under"}</span>`);
+      else if (l.receiptCount) sub.push(`${usd(l.receiptsTotal)} in receipts`);
+      tr.querySelector(".s-nm").textContent = tr.querySelector(".ln-name").value.trim() || "New line";
+      tr.querySelector(".s-sub").innerHTML = sub.join(" · ");
+      tr.querySelector(".s-amt").textContent = usd(showAct ? a : e);
       tr.querySelector(".v").innerHTML = Math.abs(d) < 0.005 ? `<span style="color:var(--muted)">–</span>` : `<span class="${d > 0 ? "over" : "under"}">${d > 0 ? "+" : "−"}${usd(Math.abs(d))}</span>${e ? `<br><small>${d > 0 ? "+" : "−"}${Math.abs(Math.round(d / e * 1000) / 10)}%</small>` : ""}`;
     });
   };
@@ -9430,7 +9483,8 @@ function wireSow(ev, S, { onSums = null } = {}) {
       // Saved as you go: what is on the screen stays as typed (a line still being named isn't kept by the server yet);
       // each named line and row takes the id the server gave it, so the next save is the same line, not a new one.
       const ids = (sent, theirs) => (theirs ?? []).forEach((l, i) => { if (sent[i]) sent[i].id = l.id; });
-      ids(sentLines, out.sow.lines); ids(sentInternal, out.sow.internal);
+      { const o = sentLines.find((l) => l.id === openLine), k = o ? sentLines.indexOf(o) : -1; ids(sentLines, out.sow.lines); if (k >= 0) openLine = sentLines[k].id; }
+      ids(sentInternal, out.sow.internal);
       const { lines, taxes, internal, program, ...rest } = out.sow;
       Object.assign(sow, rest, { lines: sow.lines.map((l) => {
         const s = (lines ?? []).find((x) => x.id === l.id), m = { ...s, ...l };
@@ -9465,10 +9519,18 @@ function wireSow(ev, S, { onSums = null } = {}) {
     // The payments box saves on its own button, never with the SOW.
     body.oninput = (e) => { if (e.target.closest?.("#sw-pay")) return; dirty = true; read(); sums(); };
     body.onchange = (e) => { if (e.target.closest?.("#sw-pay")) return; dirty = true; read(); sums(); };
+    // One line open at a time on a phone; tapping the open one closes it.
+    body.querySelectorAll("[data-open]").forEach((b) => { b.onclick = () => {
+      const tr = b.closest("tr"), was = tr.classList.contains("open");
+      body.querySelectorAll("#sw-table tr.open").forEach((x) => { x.classList.remove("open"); x.querySelector(".ln-sum")?.setAttribute("aria-expanded", "false"); });
+      // By the line's id as it is now: a new line takes the server's id when it first saves.
+      openLine = was ? null : tr.classList.contains("oth") ? "oth" : sow.lines[+tr.dataset.i]?.id ?? null;
+      tr.classList.toggle("open", !was); b.setAttribute("aria-expanded", String(!was));
+    }; });
     body.querySelectorAll("[data-up]").forEach((b) => { b.onclick = () => { const i = +b.dataset.up; if (i) { read(); [sow.lines[i - 1], sow.lines[i]] = [sow.lines[i], sow.lines[i - 1]]; draw(); dirty = true; auto.kick(true); } }; });
     body.querySelectorAll("[data-down]").forEach((b) => { b.onclick = () => { const i = +b.dataset.down; if (i < sow.lines.length - 1) { read(); [sow.lines[i + 1], sow.lines[i]] = [sow.lines[i], sow.lines[i + 1]]; draw(); dirty = true; auto.kick(true); } }; });
     body.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = () => { read(); sow.lines.splice(+b.dataset.rm, 1); draw(); dirty = true; auto.kick(true); }; });
-    $("sw-add").onclick = () => { read(); sow.lines.push({ id: `new${Date.now()}`, name: "", description: "", type: "cost", estimate: 0, actual: null, ...(locked ? { added: true } : {}) }); draw(); dirty = true; auto.kick(true); body.querySelectorAll(".ln-name")[sow.lines.length - 1]?.focus(); };
+    $("sw-add").onclick = () => { read(); openLine = `new${Date.now()}`; sow.lines.push({ id: openLine, name: "", description: "", type: "cost", estimate: 0, actual: null, ...(locked ? { added: true } : {}) }); draw(); dirty = true; auto.kick(true); body.querySelectorAll(".ln-name")[sow.lines.length - 1]?.focus(); };
     body.querySelectorAll("[data-txrm]").forEach((b) => { b.onclick = () => { read(); sow.taxes.splice(+b.dataset.txrm, 1); draw(); dirty = true; auto.kick(true); }; });
     $("sw-addtax").onclick = () => { read(); sow.taxes.push({ name: "", rate: 0 }); draw(); dirty = true; auto.kick(true); };
     body.querySelectorAll("[data-inrm]").forEach((b) => { b.onclick = () => { read(); sow.internal.splice(+b.dataset.inrm, 1); draw(); dirty = true; auto.kick(true); }; });

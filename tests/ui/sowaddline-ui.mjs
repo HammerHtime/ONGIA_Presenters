@@ -36,6 +36,10 @@ for (const [w, h, tag] of [[1280, 900, "laptop"], [390, 844, "phone"]]) {
     ok(`${tag}: it saves as typed, marked added, with no agreed amount`, saved?.name === `Entertainment: sporting event tickets ${T}` && saved.actual === 1240 && saved.estimate === 0, JSON.stringify(saved));
   }
   const row = p.locator("#sw-table tr.added").first();
+  if (tag === "phone") {   // one row per line on a phone: it says so on the row, and a tap opens it (Andrew 20 Dec 2026)
+    ok(`${tag}: closed, its row says it was added after approval`, /added after approval/.test(await row.locator(".s-sub").innerText()), await row.locator(".s-sub").innerText());
+    await row.locator(".ln-sum").click(); await p.waitForTimeout(200);
+  }
   ok(`${tag}: the new line says it was added after approval and is on the invoice only`, /Added after approval/.test(await row.innerText()));
   ok(`${tag}: its name can be typed in, its SOW estimate can't; the agreed lines stay locked`, await row.locator(".ln-name").isEnabled() && !(await row.locator(".ln-est").isEnabled()) && !(await p.locator("#sw-table tr:not(.added) .ln-name").first().isEnabled()));
   await p.locator("#sw-table").screenshot({ path: D + `sow-addline-${tag}.png` });
