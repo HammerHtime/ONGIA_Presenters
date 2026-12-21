@@ -26,6 +26,12 @@ const B = await mk(`Overdue Forum ${T}`, shift(40), [["Late", "Person"]]);
 const PB = (await api(`/api/events?id=${B.id}`)).presenters;
 await api(`/api/invite?id=${B.id}`, { method: "POST", body: JSON.stringify({ presenterIds: PB.map((p) => p.id) }) });
 await api(`/api/events?id=${B.id}`, { method: "PUT", body: JSON.stringify({ ...(await api(`/api/events?id=${B.id}`)).event, offsets: { agreement: 45, draft: 35, final: 30 } }) });
+// Andrew, 18 Dec 2026: an event that ended over two weeks ago, an agreement still waiting for review. It leaves the home
+// queue; it stays on the event's own page.
+const Z = await mk(`Long Over ${T}`, shift(-40), [["Old", "Review"]]);
+const PZ = (await api(`/api/events?id=${Z.id}`)).presenters;
+await api(`/api/invite?id=${Z.id}`, { method: "POST", body: JSON.stringify({ presenterIds: PZ.map((p) => p.id) }) });
+await fetch(`${S}/api/agreement?t=${PZ[0].token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(answers(PZ[0])) });
 // An event the president is on.
 const C = await mk(`Presidents Own ${T}`, shift(200), [["Own", "Speaker"]], [{ name: "Andrew Hammond", email: "president@ongia.ca", lead: true }]);
 
@@ -60,6 +66,13 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
   ok(`${tag}: three counts across the top: needs my action, waiting on others, upcoming events`, (await p.locator(".qcount").count()) === 3 && /Needs my action/.test(await p.locator(".qcounts").innerText()) && /Waiting on others/.test(await p.locator(".qcounts").innerText()) && /Upcoming event/.test(await p.locator(".qcounts").innerText()));
   let q = await qtext(p);
   ok(`${tag}: the queue has the agreement to review, with a Review button`, new RegExp(`Review agreement · Rev Iewer`).test(q) && (await p.locator(`[data-goreview="${A.id}|${rev.id}"]`).count()) === 1, q.slice(0, 400));
+  ok(`${tag}: an agreement on an event that ended over two weeks ago isn't in the home queue`, !/Review agreement · Old Review/.test(q));
+  if (tag === "wide") {
+    await p.locator(`[data-goev="${Z.id}"]`).first().click(); await p.waitForTimeout(1500);
+    const ov = await p.locator(".etabp:not([hidden])").innerText().catch(() => "");
+    ok(`${tag}: …it stays on that event's own page, with its Review button`, /Review agreement · Old Review/.test(ov), ov.slice(0, 400));
+    await p.goto(`${S}/admin.html`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200); q = await qtext(p);
+  }
   ok(`${tag}: the link that was never sent, with Send link`, /Link never sent · Never Sent/.test(q) && (await p.locator(`#queue [data-qsend^="${A.id}|"]`).count()) === 1);
   ok(`${tag}: the overdue agreement, with Email again`, new RegExp(`agreement overdue · Late Person`).test(q) && (await p.locator(`#queue [data-qremind^="${B.id}|"]`).count()) === 1, q.slice(0, 600));
   ok(`${tag}: the count matches the rows`, Number(await p.locator('.qcount[data-qtab="needs"] b').innerText()) === await p.locator("#queue .qrow, #queue .ibrow").count());
