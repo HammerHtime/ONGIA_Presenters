@@ -3,7 +3,7 @@
 Read this first in a new chat, with `CLAUDE.md` (how Andrew works) and `README.md` (how the desk works).
 Keep it current at the end of every piece of work: what is live, what is waiting, and what is next.
 
-_Last updated: 20 Dec 2026_
+_Last updated: 21 Dec 2026_
 
 ## Live
 
@@ -14,12 +14,15 @@ _Last updated: 20 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-| Branch | What it does | Checked |
-|---|---|---|
-| `queue-stale-reviews` | An agreement still waiting for review leaves the home queue two weeks after its event ends (it stays on the event's page). For every event. | Tests; not yet re-checked on production data |
-| `sow-phone-list` | Option A, chosen 20 Dec: on a phone each SOW line is one row (name, a grey "Fixed fee · on the SOW estimate" line, the amount) and a tap opens it to change it. The desktop table is unchanged. Covers every SOW. | Screen tests, plus the real RBH-2026-002, the VIP event and the Feb 2027 draft at 390px |
+Nothing. Published 21 Dec 2026: the SOW lines on a phone as one row each, tapped to open (`sow-phone-list`), and an
+agreement still waiting for review leaving the home queue two weeks after its event ends (`queue-stale-reviews`).
 
 When Andrew says "publish", merge everything waiting in one go.
+
+## Known
+
+- `tests/ui/auditfixes-ui.mjs` fails on `main` as well (two "three rows, in date order" checks and one French resend
+  check). It looks date-dependent and predates the SOW work. Not yet looked into.
 
 ## Half-finished
 
