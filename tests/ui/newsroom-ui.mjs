@@ -56,6 +56,20 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
   ok(`${tag}: a tile is tight (${tag === "phone" ? "two lines, under 64px" : "inbox tile, under 100px"})`, (await row.boundingBox()).height < (tag === "phone" ? 64 : 100), String((await row.boundingBox()).height));
   ok(`${tag}: the filters sit on one row`, await p.evaluate(() => new Set([...document.querySelectorAll(".nrfilt > *")].map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))).size === 1));
   ok(`${tag}: the tab names fit on one line`, await p.evaluate(() => [...document.querySelectorAll(".nrseg button")].every((b) => b.getBoundingClientRect().height < 40)));
+  // A small month at the top (Andrew 22 Dec 2026: "an actual calendar that shows me all the days in a month ... I select
+  // December 2nd, and underneath it lists all the articles"): a dot on the night with stories, tap it for that night.
+  {
+    const cal = p.locator("#nr-cal"), on = cal.locator(".nrday:not([disabled])");
+    ok(`${tag}: the calendar shows the month, every day of it, and is small (under 280px)`, /\w+ \d{4}/.test(await cal.locator(".nrcalh b").innerText()) && (await cal.locator(".nrday").count()) >= 28 && (await cal.boundingBox()).height < 280, String((await cal.boundingBox()).height));
+    ok(`${tag}: only the night with stories can be tapped, and it has a dot`, (await on.count()) === 1 && (await on.locator("i").count()) === 1);
+    await on.click(); await p.waitForTimeout(300);
+    ok(`${tag}: tapped, the list is that night's stories and the calendar says so`, /2 stories/.test(await p.locator("#nr-n").innerText()) && /· 2 stories/.test(await cal.locator(".nrcalf").innerText()) && (await on.getAttribute("aria-pressed")) === "true");
+    await p.selectOption("#nr-dates", "7"); await p.waitForTimeout(200);
+    ok(`${tag}: picking Last 7 days lets go of the day (one date filter at a time)`, (await cal.locator('[aria-pressed="true"]').count()) === 0);
+    await p.selectOption("#nr-dates", ""); await on.click(); await cal.locator("#nr-alld").click(); await p.waitForTimeout(200);
+    ok(`${tag}: All dates brings every story back`, (await cal.locator('[aria-pressed="true"]').count()) === 0 && /Tap a day/.test(await cal.locator(".nrcalf").innerText()));
+    if (D) await cal.screenshot({ path: D + `newsroom-calendar-${tag}.png` });
+  }
   if (tag === "wide") {
     await row.click(); await p.waitForTimeout(700);
     ok("wide: the story opens beside the list", await p.locator("#nr-pane h2").isVisible() && /Three handguns/.test(await p.locator("#nr-pane h2").innerText()));
