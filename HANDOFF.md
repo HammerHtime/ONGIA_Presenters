@@ -37,6 +37,15 @@ the PDF. Each Newsroom story links to its article (22 Dec).
   (claude.ai/code/routines) for the inbox, calendar and OneDrive parts; without them the brief still goes, without those.
 - Andrew wants it fully automatic: no approvals. The desk sends it.
 
+## Board addresses (22 Dec 2026)
+
+- Kully is **k.guram@ongia.ca** (G-U-R-A-M). business@ongia.ca is now Tessa Lavoie's sponsorship mailbox: she is not
+  on the board and must never get board, review or governance mail. It is gone from the desk (roster, events, review).
+- A roster address change now follows the person into every board review; `POST /api/roster?move=1 {from,to}` for
+  one changed before.
+- Waiting on Andrew in Microsoft 365 admin (the connector can't edit groups): "Board" (ongiaboard@) and "Executive"
+  (ongiaexecutive@, to be renamed Exec) members, and Tessa's access (board site, groups, old OneDrive).
+
 ## Half-finished
 
 Nothing.
