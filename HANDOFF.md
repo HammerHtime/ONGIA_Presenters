@@ -14,9 +14,8 @@ _Last updated: 22 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-| Branch | What it does | Checked |
-|---|---|---|
-| `newsroom-calendar` | Option A, chosen 22 Dec: a small month calendar at the top of Newsroom › Stories. A gold dot marks each night with stories, tapping a day lists that night's stories (the other filters still apply), and All dates clears it. On a computer the reading pane opens that day's first story. | Newsroom screen tests (new calendar checks at both widths); the real Newsroom at 390 and 1280 wide, read-only |
+Nothing. Published 22 Dec 2026: the Newsroom month calendar (`newsroom-calendar`) and the desk sending the Morning
+Brief, `POST /api/brief` (`morning-brief-desk`).
 
 When Andrew says "publish", merge everything waiting in one go.
 
@@ -24,6 +23,18 @@ When Andrew says "publish", merge everything waiting in one go.
 
 - Nothing open. (The French "press Send again" check in `auditfixes` failed once on 20 Dec, during a run where files were
   set aside mid-test; it didn't come back in four runs since.)
+
+## The Morning Brief (owned here from 22 Dec 2026)
+
+Andrew: "I'd like to work out of this chat for all ONGIA events related stuff." The daily paper to Andrew and to
+Jacqulyn Taylor (VP Operations) is this chat's job now. Its files live in the private repo `HammerHtime/general`,
+branch `claude/chief-of-staff-advisor-fyhzd1`, folder `chief-of-staff/morning-paper/` (never in this public repo: it
+summarises Andrew's inbox). `ROUTINE.md` there is the daily run; `email.cjs` builds the email; `template-ledger.html`
+the PDF. Each Newsroom story links to its article (22 Dec).
+- Switch-over (22 Dec 2026, after publish): a scheduled task that starts a fresh session each morning at
+  5:46 a.m. Toronto replaces the chief-of-staff chat's "The Morning Brief" (trig_01V6FLBTcun57eUMUj96y7S5), which is
+  then switched off in the same step. Never both on, never both off.
+- Andrew wants it fully automatic: no approvals. The desk sends it.
 
 ## Half-finished
 
@@ -39,6 +50,4 @@ Nothing.
 
 ## Recent decisions
 
-- 22 Dec 2026: Newsroom stories filtered by a small month calendar (Option A of three). Stories are filed by the night
-  they were gathered; the article's own publish date isn't stored.
 - 20 Dec 2026: the SOW lines on a phone are a tidy list, tapped to open (Option A of three).
