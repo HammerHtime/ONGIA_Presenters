@@ -37,6 +37,7 @@ const GRAPH_DISPLAY = process.env.MS_MAIL_FROM_NAME || "ONGIA Training";
 // speakers' mailbox under its own name, whatever name the app gives). See sendExpenseMail.
 export const REVIEW_FROM = process.env.REVIEW_MAIL_FROM || "ONGIA Board Review <review@send.ongia.ca>";
 export const EXPENSES_FROM = process.env.EXPENSES_MAIL_FROM || "ONGIA Expenses <expenses@send.ongia.ca>";
+export const BRIEF_FROM = process.env.BRIEF_MAIL_FROM || "ONGIA Morning Brief <brief@send.ongia.ca>";
 
 export function mailTransport() {
   if (GRAPH_MAILBOX && graphConfigured()) return { kind: "microsoft", from: `${GRAPH_DISPLAY} <${GRAPH_MAILBOX}>` };
@@ -120,6 +121,16 @@ export async function sendExpenseMail(message) {
 export async function sendReviewMail(message) {
   if (!process.env.RESEND_API_KEY) return sendMail(message);
   return sendViaResend(message, REVIEW_FROM);
+}
+
+/**
+ * The Morning Brief (Andrew 22 Dec 2026: "I don't want to have to click approve for the email to go out ... I want to
+ * wake up in the morning, see the brief in my inbox"): through Resend as "ONGIA Morning Brief", the sender it has had
+ * since 17 Dec. Without a Resend key it goes the usual way (the Microsoft mailbox), so it still arrives.
+ */
+export async function sendBriefMail(message) {
+  if (!process.env.RESEND_API_KEY) return sendMail(message);
+  return sendViaResend(message, BRIEF_FROM);
 }
 
 /**
