@@ -14,8 +14,10 @@ _Last updated: 21 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-Nothing. Published 21 Dec 2026: the audit-page test's fix (`auditfixes-test`, test only, nothing on the site changed),
-after the SOW phone rows and the home-queue fix earlier the same day.
+| Branch | What it does | Checked |
+|---|---|---|
+| `newsroom-calendar` | A small month calendar at the top of Newsroom › Stories; tap a day for that night's stories. | Newsroom screen tests; the real Newsroom at 390 and 1280 wide |
+| `morning-brief-desk` | `POST /api/brief`: the desk sends the Morning Brief (Resend, "ONGIA Morning Brief"), only to the roster's president or VP, once a day each, PDF attached. So the morning run never waits on an approval. | `tests/server/brief-test.mjs` (10 checks); all server tests |
 
 When Andrew says "publish", merge everything waiting in one go.
 
@@ -23,6 +25,18 @@ When Andrew says "publish", merge everything waiting in one go.
 
 - Nothing open. (The French "press Send again" check in `auditfixes` failed once on 20 Dec, during a run where files were
   set aside mid-test; it didn't come back in four runs since.)
+
+## The Morning Brief (owned here from 22 Dec 2026)
+
+Andrew: "I'd like to work out of this chat for all ONGIA events related stuff." The daily paper to Andrew and to
+Jacqulyn Taylor (VP Operations) is this chat's job now. Its files live in the private repo `HammerHtime/general`,
+branch `claude/chief-of-staff-advisor-fyhzd1`, folder `chief-of-staff/morning-paper/` (never in this public repo: it
+summarises Andrew's inbox). `ROUTINE.md` there is the daily run; `email.cjs` builds the email; `template-ledger.html`
+the PDF. Each Newsroom story links to its article (22 Dec).
+- Switch-over, not done yet: once `/api/brief` is live, a scheduled task that starts a fresh session each morning at
+  5:46 a.m. Toronto replaces the chief-of-staff chat's "The Morning Brief" (trig_01V6FLBTcun57eUMUj96y7S5), which is
+  then switched off in the same step. Never both on, never both off.
+- Andrew wants it fully automatic: no approvals. The desk sends it.
 
 ## Half-finished
 
