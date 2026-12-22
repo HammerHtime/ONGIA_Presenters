@@ -3,7 +3,7 @@
 Read this first in a new chat, with `CLAUDE.md` (how Andrew works) and `README.md` (how the desk works).
 Keep it current at the end of every piece of work: what is live, what is waiting, and what is next.
 
-_Last updated: 21 Dec 2026_
+_Last updated: 22 Dec 2026_
 
 ## Live
 
@@ -14,8 +14,9 @@ _Last updated: 21 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-Nothing. Published 21 Dec 2026: the audit-page test's fix (`auditfixes-test`, test only, nothing on the site changed),
-after the SOW phone rows and the home-queue fix earlier the same day.
+| Branch | What it does | Checked |
+|---|---|---|
+| `newsroom-calendar` | Option A, chosen 22 Dec: a small month calendar at the top of Newsroom › Stories. A gold dot marks each night with stories, tapping a day lists that night's stories (the other filters still apply), and All dates clears it. On a computer the reading pane opens that day's first story. | Newsroom screen tests (new calendar checks at both widths); the real Newsroom at 390 and 1280 wide, read-only |
 
 When Andrew says "publish", merge everything waiting in one go.
 
@@ -38,4 +39,6 @@ Nothing.
 
 ## Recent decisions
 
+- 22 Dec 2026: Newsroom stories filtered by a small month calendar (Option A of three). Stories are filed by the night
+  they were gathered; the article's own publish date isn't stored.
 - 20 Dec 2026: the SOW lines on a phone are a tidy list, tapped to open (Option A of three).

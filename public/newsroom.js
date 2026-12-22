@@ -57,6 +57,24 @@ const CSS = `
 .nrkey{font-size:11px;color:var(--ink-mid);background:var(--sunk);border:0;border-radius:4px;padding:0 6px;white-space:nowrap;cursor:pointer;font-family:inherit}
 .nrthr{font-size:11px;color:var(--navy);font-weight:600;white-space:nowrap;margin-left:4px}
 .nrmore{font-size:12px;color:var(--muted);text-align:center;padding:6px}
+/* A small month at the top of Stories (Andrew 22 Dec 2026: "the list is getting very, very long ... a little calendar
+   at the top", "an actual calendar that shows me all the days in a month"): a dot on each night with stories, tap one
+   and the list is that night's. */
+.nrcal{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:6px 10px 4px}
+.nrcalh{display:flex;align-items:center;justify-content:space-between}
+.nrcalh b{font-size:14px;color:var(--ink)}
+.nrcalh button{border:0;background:none;color:var(--navy);font:600 18px/1 var(--fb);width:36px;height:30px;border-radius:8px;cursor:pointer}
+.nrcalh button:disabled{color:var(--border);cursor:default}
+.nrcalg{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.nrcalg .wd{font-size:10.5px;font-weight:600;color:var(--muted);padding:1px 0 2px}
+.nrday{position:relative;height:32px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;font:13.5px var(--fb);color:var(--ink);font-variant-numeric:tabular-nums;cursor:pointer}
+.nrday span{width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.nrday i{position:absolute;bottom:2px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
+.nrday:disabled{color:#b5b0a3;cursor:default}
+.nrday.today span{box-shadow:inset 0 0 0 1.5px var(--gold)}
+.nrday[aria-pressed="true"] span{background:var(--navy);color:#fff;font-weight:700;box-shadow:none}.nrday[aria-pressed="true"] i{display:none}
+.nrcalf{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink-mid);border-top:1px solid var(--sand);margin-top:2px;padding:5px 2px 2px;min-height:30px}
+.nrcalf button{border:0;background:none;color:var(--navy);font:600 13px var(--fb);padding:2px 0;cursor:pointer}
 .nrpane{flex:1.2 1 0;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--barh,60px) + 10px);max-height:calc(100vh - var(--barh,60px) - 24px);overflow:auto}
 .nrpane h2{font-family:var(--fd);font-weight:400;font-size:23px;line-height:1.2;margin:2px 0;color:var(--navy-deep)}
 .nrpm{display:flex;gap:9px;font-size:12.5px;flex-wrap:wrap;align-items:baseline}
@@ -137,7 +155,7 @@ export async function newsroomScreen(ctx) {
   const { ROOT, BARRIGHT, api, toast, key } = ctx;
   if (!document.getElementById("nrstyle")) { const st = document.createElement("style"); st.id = "nrstyle"; st.textContent = CSS; document.head.append(st); }
   BARRIGHT.innerHTML = "";
-  const S = ctx.state ??= { tab: "stories", q: "", type: "", prov: "", agency: "", dates: "", posted: "", open: null, shown: 40, cap: "linkedin" };
+  const S = ctx.state ??= { tab: "stories", q: "", type: "", prov: "", agency: "", dates: "", posted: "", open: null, shown: 40, cap: "linkedin", day: "", month: "" };
   let home, stories = [];
   try { [home, { stories }] = await Promise.all([api("/newsroom"), api("/newsroom?index=1")]); }
   catch (e) { ROOT.innerHTML = `<div class="card"><div class="card-body"><div class="bad">${esc(e.message)}</div></div></div>`; return; }
@@ -167,6 +185,7 @@ export async function newsroomScreen(ctx) {
     host.innerHTML = `<div class="nrcols">
       <section class="nrlist" aria-label="Stories">
         <div class="nrchips" role="group" aria-label="Story type"><button type="button" class="fchip${S.type ? "" : " on"}" data-nrtype="">All</button>${types.map((t) => `<button type="button" class="fchip${S.type === t ? " on" : ""}" data-nrtype="${esc(t)}">${esc(typeOf(t)[0])}</button>`).join("")}</div>
+        <div class="nrcal" id="nr-cal"></div>
         <label class="nrsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color:var(--muted)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
           <input type="search" id="nr-q" placeholder="Search stories" aria-label="Search stories" value="${esc(S.q)}"><span class="n" id="nr-n"></span></label>
         <div class="nrfilt">
@@ -182,11 +201,44 @@ export async function newsroomScreen(ctx) {
     let list = [];
     const filter = () => {
       const since = S.dates ? new Date(Date.now() - Number(S.dates) * 86400000).toISOString().slice(0, 10) : "";
-      list = search(all, S.q).filter((s) => (!S.type || s.type === S.type) && (!S.prov || s.province === S.prov) && (!S.agency || (s.keywords?.agency ?? []).includes(S.agency))
+      const rest = search(all, S.q).filter((s) => (!S.type || s.type === S.type) && (!S.prov || s.province === S.prov) && (!S.agency || (s.keywords?.agency ?? []).includes(S.agency))
         && (!since || s.night >= since) && (!S.posted || (S.posted === "sample" ? s.mode === "sample" : s.posted === S.posted && s.mode !== "sample")));
+      // The calendar's dots follow the other filters (pick Drugs and the dots are the nights with drug stories).
+      const perNight = {}; for (const s of rest) perNight[s.night] = (perNight[s.night] ?? 0) + 1;
+      list = S.day ? rest.filter((s) => s.night === S.day) : rest;
       $("nr-n").textContent = `${list.length} ${list.length === 1 ? "story" : "stories"}`;
+      cal(perNight);
       draw();
     };
+    // The month: Sunday first, as Canadian calendars are. Starts on the month of the newest story.
+    const nights = all.map((s) => s.night).filter(Boolean).sort();
+    const firstMonth = (nights[0] ?? "").slice(0, 7), lastMonth = (nights.at(-1) ?? "").slice(0, 7);
+    if (!S.month) S.month = (S.day || nights.at(-1) || new Date().toISOString()).slice(0, 7);
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const longDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+    const shift = (m, by) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + by, 1)); return d.toISOString().slice(0, 7); };
+    function cal(perNight) {
+      const [y, m] = S.month.split("-").map(Number), start = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), len = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const today = ymd(new Date()), title = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-CA", { month: "long", year: "numeric", timeZone: "UTC" });
+      let cells = "SMTWTFS".split("").map((d) => `<span class="wd" aria-hidden="true">${d}</span>`).join("") + "<span></span>".repeat(start);
+      for (let d = 1; d <= len; d++) {
+        const iso = `${S.month}-${String(d).padStart(2, "0")}`, n = perNight[iso] ?? 0;
+        cells += `<button type="button" class="nrday${iso === today ? " today" : ""}" data-nrday="${iso}" aria-pressed="${S.day === iso}" aria-label="${esc(longDay(iso))}, ${n ? `${n} ${n === 1 ? "story" : "stories"}` : "no stories"}"${n || S.day === iso ? "" : " disabled"}><span>${d}</span>${n ? "<i></i>" : ""}</button>`;
+      }
+      const n = S.day ? perNight[S.day] ?? 0 : 0;
+      $("nr-cal").innerHTML = `<div class="nrcalh"><button type="button" data-nrmon="-1" aria-label="Previous month"${S.month <= firstMonth ? " disabled" : ""}>‹</button><b>${esc(title)}</b><button type="button" data-nrmon="1" aria-label="Next month"${S.month >= lastMonth ? " disabled" : ""}>›</button></div>
+        <div class="nrcalg">${cells}</div>
+        <div class="nrcalf">${S.day ? `<span><b>${esc(longDay(S.day))}</b> · ${n} ${n === 1 ? "story" : "stories"}</span><button type="button" id="nr-alld">All dates</button>` : `<span>Tap a day to see its stories</span>`}</div>`;
+      $("nr-cal").querySelectorAll("[data-nrmon]").forEach((b) => (b.onclick = () => { S.month = shift(S.month, Number(b.dataset.nrmon)); cal(perNight); }));
+      $("nr-cal").querySelectorAll("[data-nrday]").forEach((b) => (b.onclick = () => {
+        S.day = S.day === b.dataset.nrday ? "" : b.dataset.nrday; S.shown = 40;
+        if (S.day && S.dates) { S.dates = ""; $("nr-dates").value = ""; }   // one date filter at a time
+        filter();
+        // On a wide screen the reading pane follows: the day's first story, not one from another day.
+        if (S.day && list[0] && matchMedia("(min-width: 861px)").matches) openStory(list[0].id, true);
+      }));
+      if ($("nr-alld")) $("nr-alld").onclick = () => { S.day = ""; S.shown = 40; filter(); };
+    }
     const row = (s) => { const [tl, tc] = typeOf(s.type); const [pl, pc] = s.kind === "brief" ? ["Brief", "var(--muted)"] : s.mode === "sample" ? ["Post · sample", "var(--wait)"] : POSTED[s.posted] ?? POSTED.none;
       return `<button type="button" class="nrrow${S.open === s.id ? " open" : ""}" data-nrid="${esc(s.id)}">
         ${s.image ? `<img loading="lazy" alt="" src="/api/newsimg?id=${encodeURIComponent(s.id)}">` : `<span class="nrnoimg" aria-hidden="true"></span>`}
@@ -201,7 +253,7 @@ export async function newsroomScreen(ctx) {
     new IntersectionObserver((es) => { if (es[0].isIntersecting && list.length > S.shown) { S.shown += 40; draw(); } }).observe($("nr-more"));
     $("nr-q").oninput = (e) => { S.q = e.target.value; S.shown = 40; filter(); };
     host.querySelectorAll("[data-nrtype]").forEach((b) => (b.onclick = () => { S.type = b.dataset.nrtype; host.querySelectorAll("[data-nrtype]").forEach((x) => x.classList.toggle("on", x === b)); filter(); }));
-    for (const [id, k] of [["nr-prov", "prov"], ["nr-ag", "agency"], ["nr-dates", "dates"], ["nr-posted", "posted"]]) $(id).onchange = (e) => { S[k] = e.target.value; filter(); };
+    for (const [id, k] of [["nr-prov", "prov"], ["nr-ag", "agency"], ["nr-dates", "dates"], ["nr-posted", "posted"]]) $(id).onchange = (e) => { S[k] = e.target.value; if (k === "dates" && S.dates) S.day = ""; S.shown = 40; filter(); };
     $("nr-xlsx").onclick = async () => {
       try {
         const r = await fetch("/api/newsroom?xlsx=1", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": key() }, body: JSON.stringify({ ids: list.map((s) => s.id) }) });
