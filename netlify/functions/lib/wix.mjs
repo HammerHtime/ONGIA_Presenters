@@ -22,6 +22,7 @@
  *   https://dev.wix.com/docs/rest/business-solutions/events/event-guests/introduction
  */
 import { directory, standardOf } from "./agencies.mjs";
+import { wixLink } from "./wixlink.mjs";
 
 const API = "https://www.wixapis.com";
 const PAGE = 1000;         // guests per request, Wix's most (the Archive has more than 5,000: 50 pages of 100 cut it short)
@@ -172,7 +173,7 @@ export function tidyEvent(e) {
     lastDay: day(end) ?? day(start),
     venue: e.location?.name ?? "",
     city: e.location?.address?.city ?? "",
-    url: e.eventPageUrl?.url ?? e.eventPageUrl ?? "",
+    url: wixLink(e.eventPageUrl),
     // Wix's DASHBOARD summary reported 0 for an event with 420 registrations,
     // so whatever that field is, it is not this. The true number comes from
     // the guest query, and a confidently wrong count is worse than no count.

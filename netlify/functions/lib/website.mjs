@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropicKey } from "./contract.mjs";
 import { text } from "./http.mjs";
+import { wixLink } from "./wixlink.mjs";
 import { PROVINCES, guessProvince } from "./sow.mjs";
 import { publicConsent, byLastName, slugOf } from "./public.mjs";
 
@@ -168,7 +169,7 @@ export async function buildDeskFile(event, presenters) {
     ...(w.regionLabel ? { regionLabel: w.regionLabel } : {}),
     date: event.dayOne,
     ...(w.startTime ? { startTime: w.startTime } : {}), ...(w.endTime ? { endTime: w.endTime } : {}),
-    ...((w.registerUrl || event.wix?.url) ? { registerUrl: w.registerUrl || event.wix.url } : {}),
+    ...((w.registerUrl || wixLink(event.wix?.url)) ? { registerUrl: w.registerUrl || wixLink(event.wix?.url) } : {}),
     ...(w.blurb ? { blurb: w.blurb } : {}),
     venue, ...(Object.keys(hotel).length ? { hotel } : {}),
     speakers: people,

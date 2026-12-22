@@ -78,6 +78,16 @@ ok("bios become paragraphs", JSON.stringify(sp.find((s) => s.name === "Bo Exampl
 ok("signed before the bio question: shown, marked to ask again", built.people.find((p) => p.name === "Ada Sample").bioConsent === "legacy");
 ok("no email, phone, signature, travel or the community-partners answer", !/@example\.ca|416-555|sensitive|signature|Quiet|Notyet|Sentback/i.test(built.text), built.text.match(/@example\.ca|416-555|sensitive|signature|Quiet|Notyet|Sentback/i)?.[0]);
 ok("the registration link comes from Wix when none is typed", built.file.event.registerUrl === "https://www.ongia.org/event-details/cfaoc-west");
+// Wix gives the event page as { base, path }, and that was saved whole (Andrew 22 Dec 2026: "[object Object]").
+{
+  const asWixSends = { ...west, wix: { ...(west.wix ?? {}), eventId: "w1", url: { base: "https://www.ongia.org", path: "/event-details/cfaoc-west" } } };
+  const b2 = await buildDeskFile(asWixSends, people);
+  ok("a Wix link saved as { base, path } still becomes one web address on the website", b2.file.event.registerUrl === "https://www.ongia.org/event-details/cfaoc-west", JSON.stringify(b2.file.event.registerUrl));
+  await putEvent(asWixSends);
+  const shown = (await call("event=ev-west", { method: "GET" })).body;
+  ok("and the Website box shows it as the address, not [object Object]", shown.wixUrl === "https://www.ongia.org/event-details/cfaoc-west", JSON.stringify(shown.wixUrl));
+  await putEvent(west);
+}
 ok("the hotel's internal contract rate is not published", !built.text.includes("$209 contract"));
 
 /* first: the page and the one-time fill from the website */

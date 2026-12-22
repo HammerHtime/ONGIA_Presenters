@@ -74,6 +74,16 @@ ok("the second Wix event can be unlinked, and the people already pulled are kept
 await sweepWix();
 ok("and the next pull does not mark them as withdrawn", (await getAttendees("ngs")).people.find((p) => p.first === "Dee").status === "ATTENDING");
 
+// A link saved as Wix's { base, path } (22 Dec 2026, all 11 linked events) is put right by the sweep, nothing else touched.
+{
+  const before = await getEvent("ngs");
+  await putEvent({ ...before, wix: { ...before.wix, url: { base: "https://www.ongia.org", path: "/event-details/ngs" } }, note: "keep me" });
+  await sweepWix();
+  const after = await getEvent("ngs");
+  ok("the nightly sweep turns a { base, path } link into one web address", after.wix.url === "https://www.ongia.org/event-details/ngs", JSON.stringify(after.wix.url));
+  ok("and leaves the rest of the event as it was", after.note === "keep me" && after.wix.eventId === before.wix.eventId && after.title === before.title);
+}
+
 // Checked in at the door: Wix leaves checkedIn false and lists the scans in checkInDetails.
 scans.j1 = [{ checkedIn: true, checkInDate: "2026-11-09T13:05:00Z", checkedInBy: "x" }, { checkedIn: true, checkInDate: "2026-11-10T12:50:00Z" }];
 scans.c1 = [{ checkedIn: false }];
