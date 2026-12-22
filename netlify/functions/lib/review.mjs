@@ -504,3 +504,48 @@ export async function makeSample(by, testers) {
   for (let i = 0; i < directors.length; i++) await putMeta(`review:board:${c.id}:${rand()}`, { ratings: { decisions: 3 + (i % 3), chance: 2 + (i % 4), priorities: 3 + (i % 2), informed: 4, forward: 3 + (i % 3) }, comment: ["Send papers a week ahead.", "More time on strategy, less on updates.", "", "Pair new directors with a mentor."][i % 4] });
   return c;
 }
+
+/**
+ * A board member's address changed on the roster follows them into every board review, open or closed (Andrew 22 Dec
+ * 2026: Kully's review emails still went to his old address, a mailbox now read by someone outside the board). The
+ * review keeps its own copy of each address, and files each person's answers under a code made from it (keyOf), so
+ * both move: the cycle's lists and fields, the testers, and their self-review, "done" mark and the ratings about them.
+ * Returns how many reviews changed.
+ */
+export async function moveReviewAddresses(moved) {
+  const pairs = (moved ?? []).map((m) => ({ from: lc(m.from), to: String(m.to ?? "").trim() })).filter((m) => m.from && m.to && m.from !== lc(m.to));
+  if (!pairs.length) return 0;
+  const byFrom = new Map(pairs.map((p) => [p.from, p.to]));
+  const byKey = new Map(pairs.map((p) => [keyOf(p.from), keyOf(p.to)]));
+  // Every string that is one of the old addresses, and every object key that is one or is its code, becomes the new one.
+  const swap = (v) => {
+    if (typeof v === "string") return byFrom.get(lc(v)) ?? (byKey.get(v) ?? v);
+    if (Array.isArray(v)) return v.map(swap);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [byFrom.get(lc(k)) ?? byKey.get(k) ?? k, swap(x)]));
+    return v;
+  };
+  let changed = 0;
+  for (const key of await listMetaKeys("review:cycle:")) {
+    const c = await getMeta(key);
+    if (!c) continue;
+    const next = swap(c);
+    if (JSON.stringify(next) === JSON.stringify(c)) continue;
+    next.id = c.id;   // never the cycle's own id
+    await putMeta(key, next);
+    changed++;
+    // Their own answers and the ratings about them, filed under the old address's code.
+    for (const [oldK, newK] of byKey) {
+      for (const kind of ["self", "done"]) {
+        const v = await getMeta(`review:${kind}:${c.id}:${oldK}`);
+        if (v && !(await getMeta(`review:${kind}:${c.id}:${newK}`))) { await putMeta(`review:${kind}:${c.id}:${newK}`, v); await deleteMeta(`review:${kind}:${c.id}:${oldK}`); }
+      }
+      for (const k of await listMetaKeys(`review:rate:${c.id}:${oldK}:`)) {
+        const v = await getMeta(k);
+        await putMeta(k.replace(`:${oldK}:`, `:${newK}:`), v); await deleteMeta(k);
+      }
+    }
+  }
+  const t = await getMeta("review:testers");
+  if (t) { const n = swap(t); if (JSON.stringify(n) !== JSON.stringify(t)) await putMeta("review:testers", n); }
+  return changed;
+}
