@@ -2,6 +2,7 @@ import { json, fail, requireAdmin, adminWho, text, isEmail } from "./lib/http.mj
 import { deskOwners, isOwner } from "./lib/auth.mjs";
 import { formatPhone } from "./lib/phone.mjs";
 import { getRoster, putRoster, listEvents, putEvent } from "./lib/store.mjs";
+import { moveReviewAddresses } from "./lib/review.mjs";
 
 /**
  * The board roster the event form picks from. Seeded once from the ONGIA
@@ -9,6 +10,8 @@ import { getRoster, putRoster, listEvents, putEvent } from "./lib/store.mjs";
  *
  *   GET /api/roster          { members: [{ name, email, phone, desk, lastSignIn }], owners, canGrant }
  *   PUT /api/roster          replace the list (a row may carry `was`: the address it is changing from)
+ *   POST /api/roster?move=1  { from, to }: an owner (or the key) moves an address that already changed on the roster
+ *                            onto the events and the board review, as a PUT with `was` does
  *
  * `desk` is whether that person may sign in to the desk with their Microsoft
  * account. Only an owner (DESK_OWNERS) or the shared key can change it; anyone
@@ -23,7 +26,7 @@ const SEED = [
   ["Jacqulyn Taylor", "vp_operations@ongia.ca"],
   ["Jessy Johal", "j.johal@ongia.ca"],
   ["John Healy", "j.healy@ongia.ca"],
-  ["Kully", "business@ongia.ca"],
+  ["Kully", "k.guram@ongia.ca"],
   ["Peglar Artinian", "executiveofficer@ongia.ca"],
   ["Raj Jaswal", "treasurer@ongia.ca"],
   ["Ryan Ferry", "westerncanada@ongia.ca"],
@@ -105,7 +108,22 @@ export default async (req) => {
     // A board member's address changed here follows them onto every event they're on (Andrew 17 Nov 2026: Tyler's
     // was mistyped, and three events kept the wrong one): the board list, the lead's reviewer and contact, who is told.
     const updated = moved.length ? await moveAddresses(moved) : [];
-    return json({ members, owners: deskOwners(), canGrant, ...(updated.length ? { eventsUpdated: updated } : {}) });
+    // And into the board review (Andrew 22 Dec 2026: Kully's review mail kept going to his old address).
+    const reviews = moved.length ? await moveReviewAddresses(moved) : 0;
+    return json({ members, owners: deskOwners(), canGrant, ...(updated.length ? { eventsUpdated: updated } : {}), ...(reviews ? { reviewsUpdated: reviews } : {}) });
+  }
+  // An address changed before its follow-on moves existed (Kully, 22 Dec 2026): the new one must already be on the roster.
+  if (req.method === "POST" && new URL(req.url).searchParams.get("move")) {
+    const who = adminWho(req);
+    if (!(who.key === true || isOwner(who.email))) return fail("Only the president or VP can do this.", 403);
+    const body = await req.json().catch(() => null);
+    const from = text(body?.from, 200).toLowerCase(), to = text(body?.to, 200);
+    if (!isEmail(from) || !isEmail(to) || from === to.toLowerCase()) return fail("Give { from, to }: two different addresses.");
+    const roster = (await getRoster()) ?? [];
+    if (!roster.some((m) => String(m.email).toLowerCase() === to.toLowerCase())) return fail(`${to} isn't on the board roster.`, 409);
+    if (roster.some((m) => String(m.email).toLowerCase() === from)) return fail(`${from} is still on the board roster: change it there first.`, 409);
+    const moved = [{ from, to }];
+    return json({ eventsUpdated: await moveAddresses(moved), reviewsUpdated: await moveReviewAddresses(moved) });
   }
   return fail("Method not allowed.", 405);
 };
@@ -116,7 +134,7 @@ async function moveAddresses(moved) {
   const swap = (e) => map.get(String(e ?? "").toLowerCase()) ?? e;
   const changed = [];
   for (const ev of await listEvents()) {
-    const hit = (ev.board ?? []).some((m) => map.has(String(m.email ?? "").toLowerCase())) || map.has(String(ev.reviewer?.email ?? "").toLowerCase()) || map.has(String(ev.contact?.email ?? "").toLowerCase()) || map.has(String(ev.volunteerLead?.email ?? "").toLowerCase()) || (ev.notify ?? []).some((e) => map.has(String(e).toLowerCase()));
+    const hit = (ev.board ?? []).some((m) => map.has(String(m.email ?? "").toLowerCase())) || map.has(String(ev.reviewer?.email ?? "").toLowerCase()) || map.has(String(ev.contact?.email ?? "").toLowerCase()) || map.has(String(ev.volunteerLead?.email ?? "").toLowerCase()) || (ev.notify ?? []).some((e) => map.has(String(e).toLowerCase())) || Object.keys(ev.boardThanksPeople ?? {}).some((k) => map.has(String(k).toLowerCase()));
     if (!hit) continue;
     ev.board = (ev.board ?? []).map((m) => ({ ...m, email: swap(m.email) }));
     if (ev.reviewer?.email) ev.reviewer = { ...ev.reviewer, email: swap(ev.reviewer.email) };
@@ -124,6 +142,8 @@ async function moveAddresses(moved) {
     // The volunteer lead is a copy too (Andrew 19 Nov 2026: Peglar's old address was still the Summit's volunteer lead).
     if (ev.volunteerLead?.email) ev.volunteerLead = { ...ev.volunteerLead, email: swap(ev.volunteerLead.email) };
     if (Array.isArray(ev.notify)) ev.notify = ev.notify.map(swap);
+    // Who has had the board's thank-you is kept by address (lib/thanks.mjs), so they aren't thanked twice.
+    if (ev.boardThanksPeople) ev.boardThanksPeople = Object.fromEntries(Object.entries(ev.boardThanksPeople).map(([k, v]) => [swap(k), v]));
     ev.updatedAt = new Date().toISOString();
     await putEvent(ev);
     changed.push({ id: ev.id, title: ev.title });
