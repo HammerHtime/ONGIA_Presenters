@@ -2219,6 +2219,8 @@
   .onbrow:first-child{border-top:0} .onbrow .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0} .onbrow .n small{color:var(--muted);margin-left:6px;font-size:12.5px}
   .onbrow .st{white-space:nowrap;font-weight:600;font-size:13px} .onbrow .st.wt{color:var(--wait,#9a6a12)} .onbrow .st.late,.onbrow .late{color:var(--late,#a33328)} .onbb{display:flex;gap:6px}
   .onbcard{margin-bottom:16px}
+  .onbstrip{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 12px;margin:0 0 12px;background:var(--card,#fafaf7);border:1px solid var(--border);border-radius:12px;font-size:14px}
+  .onbstrip .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media (max-width:640px){.onbrow .n small{display:none}}
 </style>
 </head>
@@ -2591,6 +2593,7 @@ function listScreen(events, inbox = null) {
       <div class="actions" style="justify-content:center"><button class="btn btn-gold" id="first">Create your first event</button></div>
     </div></div>`;
     document.getElementById("first").onclick = () => { view = { name: "new" }; render(); };
+    ROOT.insertAdjacentHTML("afterbegin", `<div id="onbhome"></div>`); onboardingHome();
     return;
   }
 
@@ -2633,7 +2636,7 @@ async function onboardingHome() {
   const acc = D.accounts?.pending ?? [];
   const bits = [...acc.map((a) => `${esc(a.name)}: board member?`), ...D.rows.map((r) => `${esc(r.name)}: ${r.steps.done} of 3`)];
   if (!bits.length || !document.body.contains(el)) return;
-  el.innerHTML = `<div class="hstrip onbstrip"><b>New directors</b> · ${bits.join(" · ")} <button class="mini" id="onbgo">Open</button></div>`;
+  el.innerHTML = `<div class="onbstrip"><span class="t"><b>New directors</b> · ${bits.join(" · ")}</span><button class="mini" id="onbgo">Open</button></div>`;
   document.getElementById("onbgo").onclick = () => { view = { name: "admin", tab: "board" }; render(); };
 }
 
