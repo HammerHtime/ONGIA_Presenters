@@ -37,6 +37,7 @@ const GRAPH_DISPLAY = process.env.MS_MAIL_FROM_NAME || "ONGIA Training";
 // speakers' mailbox under its own name, whatever name the app gives). See sendExpenseMail.
 export const REVIEW_FROM = process.env.REVIEW_MAIL_FROM || "ONGIA Board Review <review@send.ongia.ca>";
 export const EXPENSES_FROM = process.env.EXPENSES_MAIL_FROM || "ONGIA Expenses <expenses@send.ongia.ca>";
+export const BOARD_FROM = process.env.BOARD_MAIL_FROM || "ONGIA HQ <board@send.ongia.ca>";
 export const BRIEF_FROM = process.env.BRIEF_MAIL_FROM || "ONGIA Morning Brief <brief@send.ongia.ca>";
 
 export function mailTransport() {
@@ -121,6 +122,15 @@ export async function sendExpenseMail(message) {
 export async function sendReviewMail(message) {
   if (!process.env.RESEND_API_KEY) return sendMail(message);
   return sendViaResend(message, REVIEW_FROM);
+}
+
+/**
+ * Mail to directors about joining the board (the welcome, its reminders, the yearly conflict-of-interest renewal):
+ * through Resend as "ONGIA HQ"; replies go to the president. Without a Resend key it goes the usual way instead.
+ */
+export async function sendBoardMail(message) {
+  if (!process.env.RESEND_API_KEY) return sendMail(message);
+  return sendViaResend(message, BOARD_FROM);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { json, fail, text } from "./lib/http.mjs";
 import { reviewWho, keyOf } from "./lib/review.mjs";
-import { getRoster } from "./lib/store.mjs";
+import { getRoster, putRoster, getMeta, putMeta } from "./lib/store.mjs";
+import { formatPhone } from "./lib/phone.mjs";
 import { esc } from "./lib/text.mjs";
 import { layout, sendReviewMail } from "./lib/mail.mjs";
 import { siteUrl } from "./lib/site.mjs";
@@ -39,10 +40,30 @@ export default async (req) => {
     if (req.method !== "PUT") return fail("Not allowed.", 405);
     const body = await req.json().catch(() => ({}));
     const emails = (v, had) => (Array.isArray(v) ? [...new Set(v.map((e) => lc(text(e, 200))).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))] : had);
-    const next = { open: typeof body.open === "boolean" ? body.open : S.open, viewers: emails(body.viewers, S.viewers), coiTo: emails(body.coiTo, S.coiTo),
+    const next = { open: typeof body.open === "boolean" ? body.open : S.open, mail: typeof body.mail === "boolean" ? body.mail : S.mail, viewers: emails(body.viewers, S.viewers), coiTo: emails(body.coiTo, S.coiTo),
       changed: { at: new Date().toISOString(), by: lc(who.email) } };
     await putSettings(next);
     return json(next);
+  }
+
+  // Their details (Andrew, 23 Dec 2026; no headshots for directors): phone and Bonvoy number onto their board-list row,
+  // home agency, rank and a short bio kept with their sign-off (and filled into the documents).
+  if (req.method === "POST" && q("profile")) {
+    const body = await req.json().catch(() => ({}));
+    const roster = (await getRoster()) ?? [];
+    const m = roster.find((x) => lc(x.email) === lc(who.email));
+    if (!m) return fail("You're not on the board list, so there are no details to keep.", 403);
+    const phone = formatPhone(text(body.phone, 60)), bonvoy = text(body.bonvoy, 40).replace(/[^0-9A-Za-z]/g, "").slice(0, 20);
+    const agency = text(body.agency, 160), rank = text(body.rank, 120), bio = text(body.bio, 1200);
+    if (!phone) return fail("Please give a phone number.");
+    if (!agency || !rank) return fail("Please give your home agency and your position or rank.");
+    if (bio.split(/\s+/).filter(Boolean).length > 150) return fail("Please keep the bio to 150 words.");
+    if (!bio) return fail("Please add a short bio.");
+    m.phone = phone; m.bonvoy = bonvoy;
+    await putRoster(roster);
+    const key = `signoff:profile:${keyOf(who.email)}`;
+    await putMeta(key, { ...((await getMeta(key)) ?? {}), agency, rank, bio, savedAt: new Date().toISOString() });
+    return json({ profile: { ...(await profileOf(who.email)), phone, bonvoy } });
   }
 
   if (req.method === "POST" && q("sign")) {
@@ -96,7 +117,7 @@ export default async (req) => {
   const L = latestOf(mine);
   const onBoard = (await directors()).some((d) => d.email === lc(who.email));
   return json({
-    me: { email: lc(who.email), name: who.name, key: keyOf(who.email), mustSign: onBoard, profile: await profileOf(who.email) },
+    me: { email: lc(who.email), name: who.name, key: keyOf(who.email), mustSign: onBoard, profile: await meProfile(who.email) },
     version: VERSION, esign: ESIG,
     docs: DOCS.map((d) => ({ ...d, signed: shown(L[d.id], { self: true }), due: dueFor(d, L[d.id]) })),
     status: statusOf(mine), all, conflicts, owner: president, open: S.open,
@@ -109,6 +130,12 @@ async function fileCopy(rec) {
   const bytes = await signoffPdf({ name: rec.legalName, email: rec.email }, [rec], { conflicts: false });
   const title = DOCS.find((d) => d.id === rec.doc)?.short ?? rec.doc;
   return fileLibraryDocument({ folder: `Board/Director sign-offs/${name}`, name: `${name} - ${title}${rec.year ? ` ${rec.year}` : ""} - ${rec.signedAt.slice(0, 10)}.pdf`, bytes, contentType: "application/pdf" });
+}
+
+async function meProfile(email) {
+  const m = ((await getRoster()) ?? []).find((x) => lc(x.email) === lc(email));
+  const p = (await profileOf(email)) ?? {};
+  return { ...p, phone: m?.phone ?? "", bonvoy: m?.bonvoy ?? "" };
 }
 
 export const LABEL = { "not-started": "Not started", "in-progress": "In progress", complete: "Complete", "coi-due": "COI renewal due" };

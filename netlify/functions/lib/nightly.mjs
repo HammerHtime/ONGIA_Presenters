@@ -1,3 +1,5 @@
+import { pickUpAccounts } from "./onboarding.mjs";
+import { runOnboardingMail } from "./onboardmail.mjs";
 import { runReminders } from "./reminders.mjs";
 import { sweepWix } from "./wixsync.mjs";
 import { runHotelReminders } from "./hotel.mjs";
@@ -50,6 +52,13 @@ export async function runNight({ origin = siteOrigin(), deadline = null, sendsOn
     const rv = await runReviewMail().catch((e) => [{ error: e.message }]);
     out.review = { sent: rv.filter((x) => x.sent).length, failed: rv.filter((x) => x.failed || x.error).length };
     for (const x of rv.filter((r) => r.failed || r.error)) console.log(`board review mail to ${x.to ?? "?"} failed: ${x.failed ?? x.error}`);
+
+    // A new director's onboarding: new Microsoft accounts to ask about, then the welcome, its weekly reminder and each
+    // January's conflict-of-interest renewal (only once Andrew has switched those emails on).
+    const pick = await pickUpAccounts().catch((e) => ({ error: e.message }));
+    const ob = await runOnboardingMail().catch((e) => [{ error: e.message }]);
+    out.onboarding = { accounts: pick.error ? { error: pick.error } : pick, sent: ob.filter((x) => x.sent).length, failed: ob.filter((x) => x.error).length };
+    for (const x of ob.filter((r) => r.error)) console.log(`onboarding ${x.kind ?? "mail"} to ${x.to ?? "?"} failed: ${x.error}`);
 
     const rem = await runReminders({ origin }).catch((e) => ({ error: e.message, results: [] }));
     out.reminders = rem.error ? { error: rem.error } : { planned: rem.count, sent: rem.results.filter((r) => r.sent).length, failed: rem.results.filter((r) => r.error).length };

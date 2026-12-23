@@ -82,7 +82,7 @@ const wordingHash = (d) => createHash("sha256").update(JSON.stringify(d)).digest
  */
 export async function settingsOf() {
   const s = (await getMeta("signoff:settings")) ?? {};
-  return { open: s.open === true, viewers: Array.isArray(s.viewers) ? s.viewers.map(lc) : ["executiveofficer@ongia.ca"], coiTo: Array.isArray(s.coiTo) ? s.coiTo.map(lc) : [],
+  return { open: s.open === true, mail: s.mail === true, viewers: Array.isArray(s.viewers) ? s.viewers.map(lc) : ["executiveofficer@ongia.ca"], coiTo: Array.isArray(s.coiTo) ? s.coiTo.map(lc) : [],
     ...(s.changed ? { changed: s.changed } : {}) };
 }
 export const putSettings = (s) => putMeta("signoff:settings", s);
