@@ -35,17 +35,23 @@ const sideways = (p) => p.evaluate(() => document.documentElement.scrollWidth > 
 let p = await open(sess(DIR, "Sam Director"));
 await go(p, "#/signoff");
 const rows = p.locator(".card .row");
-ok("four documents, one line each", await rows.count() === 4, await p.locator("main").innerText());
+ok("your details, then four documents, one line each", await rows.count() === 5 && /Your details/.test(await rows.nth(0).innerText()), await p.locator("main").innerText());
 const hs = await rows.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
 ok("each row is about 42px on a phone", hs.every((h) => h <= 46), JSON.stringify(hs));
-ok("all four say To sign, with the testers-only bar", (await rows.allInnerTexts()).every((t) => /To sign/.test(t)) && await p.locator(".testbar").count() === 1);
-ok("the Sign-off tab shows 4 to do", /Sign-off\s*4/.test(await p.locator("nav.tabs").innerText()));
+ok("details To fill in, all four To sign, with the testers-only bar", /To fill in/.test(await rows.nth(0).innerText()) && (await rows.allInnerTexts()).slice(1).every((t) => /To sign/.test(t)) && await p.locator(".testbar").count() === 1);
+ok("the Sign-off tab shows 5 to do", /Sign-off\s*5/.test(await p.locator("nav.tabs").innerText()));
 ok("nothing scrolls sideways", !(await sideways(p)));
 await rows.nth(0).locator("button").click();
+ok("Fill in opens the details form, no headshot", await p.locator("#pf-phone").count() === 1 && await p.locator('input[type=file]').count() === 0);
+await p.locator("#pf-phone").fill("4165550100"); await p.locator("#pf-agency").fill("Sample Police Service"); await p.locator("#pf-rank").fill("Detective");
+await p.locator("#pf-bio").fill("Twelve years in gang enforcement and community outreach.");
+ok("the bio counts its words", /8 of 150 words/.test(await p.locator("#pf-n").innerText()), await p.locator("#pf-n").innerText());
+await p.screenshot({ path: `${D}signoff-details-phone.png`, fullPage: true });
+await p.locator("#pf-go").click(); await p.waitForTimeout(900);
+ok("saved: Done, and the consent opens next", /Done/.test(await rows.nth(0).innerText()) && /eighteen \(18\)/.test(await p.locator("#so-doc").innerText()));
 ok("tapping Sign opens the document in place", await p.locator("#so-doc").count() === 1 && /eighteen \(18\)/.test(await p.locator("#so-doc").innerText()));
+ok("…with my agency and rank from my details", await p.locator("#so-agency").inputValue() === "Sample Police Service" && await p.locator("#so-rank").inputValue() === "Detective");
 await p.locator("#so-legal").fill("Samuel J Director");
-await p.locator("#so-agency").fill("Sample Police Service");
-await p.locator("#so-rank").fill("Detective");
 await p.locator("#so-sign").fill("Samuel J Director");
 ok("the typed name shows in the signature face as you type", (await p.locator("#so-line").innerText()).trim() === "Samuel J Director"
   && /Signature/.test(await p.locator("#so-line").evaluate((e) => getComputedStyle(e).fontFamily)));
@@ -54,7 +60,7 @@ ok("signing with boxes unticked says so, and nothing is signed", /tick every box
 for (const c of await p.locator("#so-doc input[type=checkbox]").all()) await c.check();
 await p.screenshot({ path: `${D}signoff-consent-phone.png`, fullPage: true });
 await p.locator("#so-go").click(); await p.waitForTimeout(900);
-ok("signed: the consent row says Signed, and the next document opens", /Signed/.test(await rows.nth(0).innerText()) && /Confidential Information/.test(await p.locator("#so-doc").innerText()));
+ok("signed: the consent row says Signed, and the next document opens", /Signed/.test(await rows.nth(1).innerText()) && /Confidential Information/.test(await p.locator("#so-doc").innerText()));
 ok("…with my name, agency and rank already filled in", await p.locator("#so-legal").inputValue() === "Samuel J Director" && await p.locator("#so-rank").inputValue() === "Detective");
 for (const c of await p.locator("#so-doc input[type=checkbox]").all()) await c.check();
 await p.locator("#so-sign").fill("samuel j director");
@@ -72,7 +78,7 @@ for (const c of await p.locator("#so-doc input[type=checkbox]").all()) await c.c
 await p.locator("#so-sign").fill("Samuel J Director");
 await p.locator("#so-go").click(); await p.waitForTimeout(900);
 ok("all four signed: 4 of 4, nothing open, no count on the tab", /4 of 4 signed/i.test(await p.locator("main").innerText()) && await p.locator("#so-doc").count() === 0 && !/Sign-off\s*\d/.test(await p.locator("nav.tabs").innerText()));
-await rows.nth(2).locator("button").click();
+await rows.nth(3).locator("button").click();
 ok("a signed document opens read-only, with the signature", await p.locator("#so-go").count() === 0 && await p.locator("#so-doc input:not([disabled])").count() === 0 && /Samuel J Director/.test(await p.locator("#so-doc .sigline").innerText()));
 await p.screenshot({ path: `${D}signoff-done-phone.png`, fullPage: true });
 ok("a director doesn't get Everyone's status", await p.locator('a[href="#/signoff/all"]').count() === 0);

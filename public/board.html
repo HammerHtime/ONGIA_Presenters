@@ -223,7 +223,7 @@ async function show() {
 let SO = null, SO_OPEN = "", SO_ALL = null, SO_FILTER = "todo";
 const SO_LABEL = { "not-started": "Not started", "in-progress": "In progress", complete: "Complete", "coi-due": "COI due" };
 const SO_CLS = { "not-started": "late", "in-progress": "wt", complete: "ok", "coi-due": "wt" };
-const soDue = () => (SO?.me?.mustSign ? SO.docs.filter((d) => d.due).length : 0);
+const soDue = () => (SO?.me?.mustSign ? SO.docs.filter((d) => d.due).length + (SO.me.profile?.phone && SO.me.profile?.agency && SO.me.profile?.rank && SO.me.profile?.bio ? 0 : 1) : 0);
 async function soapi(qs, { method = "GET", body, raw = false } = {}) {
   let res;
   try { res = await fetch(`/api/signoff${qs}`, { method, headers: { "x-review-key": SESSION, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
@@ -270,7 +270,19 @@ const SO_DRAFT = {};
 function signoffView() {
   if (!SO) { ROOT.innerHTML = `${back()}<div class="say mu">The sign-off isn't open to you yet.</div>`; return; }
   const n = SO.docs.filter((d) => d.signed && !d.due).length;
-  const rows = SO.me.mustSign ? SO.docs.map((d) => {
+  // Your details first (Andrew 23 Dec 2026; no headshots for directors): phone, Bonvoy, home agency, rank, a short bio.
+  const pr = SO.me.profile ?? {};
+  const detailsDone = !!(pr.phone && pr.agency && pr.rank && pr.bio);
+  const dOpen = SO_OPEN === "details";
+  const detailsRow = SO.me.mustSign ? `<div class="row${dOpen ? " opened" : ""}"><span class="n">${dOpen ? "<b>Your details</b>" : "Your details"} <small>phone, agency, bio</small></span>
+      <span class="st ${detailsDone ? "ok" : "wt"}">${detailsDone ? "Done" : "To fill in"}</span><button class="mini${!detailsDone && !dOpen ? " gold" : ""}" type="button" data-doc="details">${dOpen ? "Close" : detailsDone ? "Edit" : "Fill in"}</button></div>
+    ${dOpen ? `<div class="doc" id="so-doc"><div class="grid2"><div><label class="f" for="pf-phone">Phone</label><input type="text" id="pf-phone" inputmode="tel" autocomplete="tel" value="${esc(pr.phone ?? "")}"></div>
+      <div><label class="f" for="pf-bonvoy">Marriott Bonvoy <small style="font-weight:400;color:var(--muted)">optional</small></label><input type="text" id="pf-bonvoy" value="${esc(pr.bonvoy ?? "")}"></div></div>
+      <label class="f" for="pf-agency">Home agency or employer</label><input type="text" id="pf-agency" autocomplete="organization" value="${esc(pr.agency ?? "")}">
+      <label class="f" for="pf-rank">Position or rank</label><input type="text" id="pf-rank" autocomplete="organization-title" value="${esc(pr.rank ?? "")}">
+      <label class="f" for="pf-bio">Short bio</label><textarea id="pf-bio" rows="4" placeholder="A few lines about your work, up to 150 words">${esc(pr.bio ?? "")}</textarea><p class="hint" id="pf-n"></p>
+      <div class="foot" style="padding:12px 0 0;border:0"><button class="btn gold" id="pf-go" type="button">Save</button><span class="hint" id="so-why"></span></div></div>` : ""}` : "";
+  const rows = SO.me.mustSign ? detailsRow + SO.docs.map((d) => {
     const open = SO_OPEN === d.id, done = d.signed && !d.due;
     return `<div class="row${open ? " opened" : ""}"><span class="n">${open ? `<b>${esc(d.short)}</b>` : esc(d.short)} <small>${d.renews === "yearly" ? "yearly" : "once"}</small></span>
       <span class="st ${done ? "ok" : "wt"}">${esc(soWhen(d))}</span><button class="mini${!done && !open ? " gold" : ""}" type="button" data-doc="${d.id}">${open ? "Close" : done ? "View" : "Sign"}</button></div>
@@ -279,10 +291,19 @@ function signoffView() {
   ROOT.innerHTML = `${back()}${!SO.open ? `<div class="testbar">Testing: only the testers can see this. The board can't until it's opened to them.</div>` : ""}
     <h1>Sign-off</h1>
     <div class="cap">Onboarding${SO.me.mustSign ? ` · ${n} of 4 signed` : ""}</div><div class="card">${rows}</div>
-    ${SO.me.mustSign ? `<p class="hint">Three are signed once; the conflict-of-interest declaration every year.${n ? ` <a href="#" id="so-mypdf">Your signed copy (PDF)</a>` : ""}</p>` : ""}
+    ${SO.me.mustSign ? `<p class="hint">Your details, then four documents. Three are signed once; the conflict-of-interest declaration every year.${n ? ` <a href="#" id="so-mypdf">Your signed copy (PDF)</a>` : ""}</p>` : ""}
     ${SO.all ? `<div class="foot" style="padding:12px 0 0;border:0"><a class="mini" href="#/signoff/all">Everyone's status</a></div>` : ""}${soTabs("signoff")}`;
   ROOT.querySelectorAll("[data-doc]").forEach((b) => b.onclick = () => { soKeep(); SO_OPEN = SO_OPEN === b.dataset.doc ? "" : b.dataset.doc; signoffView(); $("so-doc")?.scrollIntoView({ block: "nearest" }); });
   $("so-mypdf")?.addEventListener("click", (e) => { e.preventDefault(); soPdf(SO.me.key); });
+  if (SO_OPEN === "details") {
+    const bio = $("pf-bio"), n = () => { const w = bio.value.trim().split(/\s+/).filter(Boolean).length; $("pf-n").textContent = `${w} of 150 words`; $("pf-n").style.color = w > 150 ? "var(--late)" : ""; };
+    bio.oninput = n; n();
+    $("pf-go").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; $("so-why").textContent = "";
+      try { await soapi("?profile=1", { method: "POST", body: { phone: $("pf-phone").value, bonvoy: $("pf-bonvoy").value, agency: $("pf-agency").value, rank: $("pf-rank").value, bio: bio.value } });
+        SO = await soapi(""); SO_OPEN = SO.docs.find((x) => x.due)?.id ?? ""; toast("Your details are saved."); signoffView(); }
+      catch (x) { $("so-why").textContent = x.message; b.disabled = false; } };
+    return;
+  }
   if (!SO_OPEN || !$("so-go")) return;
   const line = $("so-line"), sig = $("so-sign");
   sig.oninput = () => { line.innerHTML = esc(sig.value) || "&nbsp;"; };
@@ -311,7 +332,7 @@ function soRead(d) {
 }
 // Moving to another document keeps what you'd typed in this one (not the ticks: you tick them as you read).
 function soKeep() {
-  if (!SO_OPEN || !$("so-go")) return;
+  if (!SO_OPEN || SO_OPEN === "details" || !$("so-go")) return;
   const d = SO.docs.find((x) => x.id === SO_OPEN), r = soRead(d);
   SO_DRAFT[d.id] = { legalName: r.legalName, agency: r.agency, rank: r.rank, signature: r.signature, choice: r.choice };
 }

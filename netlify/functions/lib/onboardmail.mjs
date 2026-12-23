@@ -9,7 +9,7 @@ import { plannedMail, noteMail } from "./onboarding.mjs";
  * details and signs the four documents. Replies go to the president. Sent only once Andrew has switched them on.
  */
 const first = (name) => String(name ?? "").trim().split(/\s+/)[0] || "";
-const strip = (l) => String(l).replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+const strip = (l) => String(l).replace(/<li[^>]*>/g, "- ").replace(/<\/li>/g, "\n").replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
 const FOOTER = "ONGIA HQ · Organization for National Gang Information & Awareness";
 
 async function president() {
@@ -30,7 +30,7 @@ export async function welcomeMessage(rec) {
     `Hello ${esc(first(rec.name))},`,
     "Welcome to the ONGIA board. I'm glad you're with us.",
     "Before your first meeting, please take ten minutes to do two things in ONGIA HQ, our board's online desk:",
-    `<ul style="margin:0 0 14px;padding-left:20px;line-height:1.55"><li><b>Your details:</b> phone, home agency, rank and a short bio.</li><li><b>Four documents to sign:</b> consent to act as a director, confidentiality, a conflict-of-interest declaration, and the bylaws and code of conduct.</li></ul>`,
+    `<ul style="margin:0 0 14px;padding-left:20px;line-height:1.55"><li>Fill in your details: phone, home agency, rank and a short bio.</li><li>Sign four documents: consent to act as a director, confidentiality, a conflict-of-interest declaration, and the bylaws and code of conduct.</li></ul>`,
     "Sign in with your new ONGIA Microsoft account. You type your name to sign, and you can stop and come back.",
     "Any questions, just reply to this email.",
   ], "Open ONGIA HQ", p);
@@ -38,7 +38,7 @@ export async function welcomeMessage(rec) {
 
 export async function reminderMessage(rec, st) {
   const p = await president();
-  const left = [!st.profile ? "your details" : "", !st.signoff ? `${4 - (st.signed ?? 0)} of the four documents` : ""].filter(Boolean).join(" and ");
+  const left = [!st.profile ? "your details" : "", !st.signoff ? `${["", "one", "two", "three", "all four"][4 - (st.signed ?? 0)]}${st.signed ? " of the four documents" : " documents"}` : ""].filter(Boolean).join(" and ");
   return message(rec.email, "A reminder: your ONGIA board sign-off", "Still to do", [
     `Hello ${esc(first(rec.name))},`,
     `A quick reminder that your board sign-off isn't finished yet. Still to do in ONGIA HQ: ${esc(left)}. It takes about ten minutes.`,

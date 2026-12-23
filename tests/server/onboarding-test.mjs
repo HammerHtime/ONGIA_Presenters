@@ -69,7 +69,7 @@ ok("…from ONGIA HQ, replies to the president", /ONGIA HQ <board@send\.ongia\.c
 ok("…with one button to the sign-off", /\/board#\/signoff/.test(sent[0].html) && /Welcome to the ONGIA board/.test(sent[0].text));
 ok("the next morning, nothing (a week between)", (await M.runOnboardingMail({ now: new Date("2027-01-03T12:00:00Z") })).length === 0);
 out = await M.runOnboardingMail({ now: new Date("2027-01-09T13:00:00Z") });
-ok("a week on with documents unsigned: one reminder, naming what's left", out.length === 1 && out[0].kind === "reminder" && /4 of the four documents/.test(sent.at(-1).text), sent.at(-1)?.text);
+ok("a week on with documents unsigned: one reminder, naming what's left", out.length === 1 && out[0].kind === "reminder" && /all four documents/.test(sent.at(-1).text), sent.at(-1)?.text);
 
 // Signing all four ends it.
 const good = { legalName: "New A Person", agency: "Sample Police", rank: "Constable", esign: true, signature: "New A Person" };
