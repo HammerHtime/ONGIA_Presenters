@@ -1,5 +1,6 @@
 import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { mayCost } from "./lib/auth.mjs";
+import { wixLink } from "./lib/wixlink.mjs";
 import { getEvent, putEvent, listEvents, listPresenters, getPresenter, putPresenter } from "./lib/store.mjs";
 import { publicConsent, byLastName } from "./lib/public.mjs";
 import { isWebsiteEvent, agendaToCopy, cleanWebsite, cleanPresenterWeb, buildDeskFile, github, githubToken, readSite, planChanges, commitChanges,
@@ -55,7 +56,7 @@ async function show(event) {
     website: cleanWebsite({}, event.website ?? {}),
     connected: !!githubToken(),
     repo: REPO(), branch: BRANCH(),
-    wixUrl: event.wix?.url ?? "",
+    wixUrl: wixLink(event.wix?.url),
     // The other CFAOC events with a program, newest first, to start this one's from.
     copyFrom: (await listEvents()).filter((e) => e.id !== event.id && isWebsiteEvent(e) && (e.website?.agenda ?? []).length)
       .sort((a, b) => String(b.dayOne ?? "").localeCompare(String(a.dayOne ?? "")))

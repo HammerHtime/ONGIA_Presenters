@@ -14,8 +14,9 @@ _Last updated: 22 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-Nothing. Published 22 Dec 2026: the Newsroom month calendar (`newsroom-calendar`) and the desk sending the Morning
-Brief, `POST /api/brief` (`morning-brief-desk`).
+| Branch | What it does | Checked |
+|---|---|---|
+| `wix-link-fix` | A Wix event's page address was saved as Wix's { base, path } (all 11 linked events), so the Website box's registration link read "[object Object]" and a website send would have carried it. It's now one web address when saved, read and sent to the CFAOC site; the nightly Wix sweep repairs the stored ones. | website and wixtwo server tests; Website and Wix screen tests; the real Moncton link comes out right |
 
 When Andrew says "publish", merge everything waiting in one go.
 

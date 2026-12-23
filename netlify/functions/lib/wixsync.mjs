@@ -1,4 +1,5 @@
-import { listEvents, getAttendees, putAttendees, putMeta } from "./store.mjs";
+import { listEvents, getEvent, putEvent, getAttendees, putAttendees, putMeta } from "./store.mjs";
+import { wixLink } from "./wixlink.mjs";
 import { wixConfigured, listWixGuests, wixGuestsByEvent, attendeesOf } from "./wix.mjs";
 import { merge, tally } from "./attendees.mjs";
 
@@ -74,6 +75,18 @@ export async function sweepWix() {
   if (!wixConfigured()) return { skipped: true, reason: "Wix is not connected on this site." };
   const events = (await listEvents()).filter((e) => linksOf(e).length);
   if (!events.length) return { skipped: true, reason: "No event is linked to Wix yet." };
+
+  // A link saved as Wix's { base, path } instead of one address (22 Dec 2026, all 11 linked events) is put right as the
+  // sweep passes, read fresh so nothing else on the event is touched.
+  for (const e of events) {
+    const bad = (l) => l?.url && typeof l.url !== "string";
+    if (!bad(e.wix) && !(e.wixMore ?? []).some(bad)) continue;
+    const ev = await getEvent(e.id);
+    if (!ev) continue;
+    if (ev.wix?.url !== undefined) ev.wix = { ...ev.wix, url: wixLink(ev.wix.url) };
+    if (Array.isArray(ev.wixMore)) ev.wixMore = ev.wixMore.map((l) => ({ ...l, url: wixLink(l.url) }));
+    await putEvent(ev);
+  }
 
   const byWixId = await wixGuestsByEvent({ type: null });
   const done = [];
