@@ -175,6 +175,8 @@
   .snav{display:flex;flex-direction:column;gap:3px}
   .smore{display:flex;flex-direction:column;gap:3px;border-top:1px solid rgba(255,255,255,.12);margin-top:10px;padding-top:10px}
   .snmore{display:none}
+  .shd{font:500 10.5px var(--fu);letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.45);padding:12px 10px 3px}
+  .shd:first-child{padding-top:0}
   .sme{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid rgba(255,255,255,.12)}
   .sme i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gold-pale);color:var(--navy-deep);display:grid;place-items:center;font:700 12px var(--fb);font-style:normal}
   .sme b{display:block;font-size:13.5px;line-height:1.3} .sme span{font-size:12px;color:rgba(255,255,255,.55)}
@@ -188,6 +190,8 @@
        room better. It stands out more ... almost like a header"), not small grey type under the logo. */
     .withside .bar > .sub{display:block;flex:none;font:400 30px/1.1 var(--fd);color:var(--navy-deep);padding-left:14px;border-left:3px solid var(--gold);white-space:nowrap}
     .withside .sroom{display:none} .withside .slogo{margin-bottom:24px}
+    /* On a computer the extra buttons sit in their groups among the rest (each has its place by CSS order). */
+    .withside .smore{display:contents}
     .withside .bar .chip:not(.solid){color:var(--ink);border-color:var(--border);background:#fff}
     .withside .bar .hsearch input{background:#fff;border-color:var(--border);color:var(--ink)}
     .withside .bar .hsearch input::placeholder{color:var(--muted)}
@@ -203,6 +207,7 @@
     .withside .sn svg{width:21px;height:21px}
     .withside .sn .attnb{position:absolute;top:2px;left:calc(50% + 6px);margin:0}
     .withside .sme{justify-content:center;padding:12px 0 0} .withside .sme div{display:none}
+    .withside .shd{display:block;height:1px;padding:0;margin:8px 10px;background:rgba(255,255,255,.12);font-size:0;color:transparent} .withside .shd:first-child{display:none}
   }
   @media (max-width:899px){
     body.withside{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
@@ -215,6 +220,7 @@
     .withside .snav > .sn.on{background:none;color:var(--navy-deep)} .withside .snav > .sn.on svg{color:var(--gold)}
     .withside .snav > .sn .attnb{position:absolute;top:2px;left:calc(50% + 4px);margin:0}
     .withside .snmore{display:flex}
+    .withside .shd{display:none}
     .withside .smore{display:none;position:fixed;right:8px;bottom:calc(72px + env(safe-area-inset-bottom,0px));min-width:220px;margin:0;padding:6px;
       background:#fff;border:1px solid var(--edge);border-radius:14px;box-shadow:var(--shadow)}
     .withside .side.open .smore{display:flex}
@@ -2229,7 +2235,7 @@
 <nav class="side" id="side" aria-label="Main" hidden></nav>
 <div class="bar">
   <img class="logo" src="/assets/ongia-logo-tagline-dark.png" alt="ONGIA: Knowledge. Network. Impact." width="157" height="40">
-  <span class="sub">Briefing Room</span>
+  <span class="sub">ONGIA HQ</span>
   <span class="right" id="barright"></span>
 </div>
 
@@ -2425,7 +2431,7 @@ async function signInScreen(message) {
       <div class="actions"><button class="btn ${ms ? "btn-ghost" : "btn-navy"}" id="go">Sign in with the key</button></div>`;
   ROOT.innerHTML = `<div class="card" style="max-width:420px;margin:40px auto">
     <div class="signin-brand"><img src="/assets/ongia-logo-tagline-dark.png" alt="ONGIA: Knowledge. Network. Impact." width="220" height="56">
-      <span>Briefing Room</span></div>
+      <span>ONGIA HQ</span></div>
     <div class="card-head"><div><h2>Sign in</h2>
       <div class="s">${ms ? "With your ONGIA Microsoft account, the one you use for your @ongia.ca email." : "The admin key for this site."}</div></div></div>
     <div class="card-body">
@@ -2465,6 +2471,7 @@ function wireBarChips() {
 
 /** The sidebar (a bottom bar on a phone): the same on every screen once signed in, the screen you're on lit up. */
 const SIDE_ICON = {
+  signoff: '<path d="M6 3h9l4 4v14H6zM14 3v5h5"/><path d="m9 14 2 2 4-4"/>',
   events: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   year: '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/>',
   reports: '<path d="M5 20V11M12 20V4M19 20v-7"/>',
@@ -2554,24 +2561,35 @@ function drawSide() {
     return;
   }
   el.dataset.built = built;
-  const item = (id, key, label, cls = "", extra = "") => `<button type="button" class="sn${cls}${at === key ? " on" : ""}" id="${id}"${at === key ? ' aria-current="page"' : ""}>`
+  // The menu in four groups with headings (Andrew 23 Dec 2026, option A: "events this year … reports and downloads,
+  // letters … staffing … the bottom half is annual review, admin, and … sign-offs"; the Newsroom up with the events).
+  // On a computer every button shows, in that order (CSS `order`); on a phone the bar keeps Events, The year,
+  // Letters and Admin, and More holds the rest in the same order.
+  const ORDER = { events: 1, year: 2, newsroom: 3, reports: 11, downloads: 12, letters: 13, sows: 21, expenses: 22, sponsors: 23, board: 31, signoff: 32, admin: 33 };
+  const item = (id, key, label, cls = "", extra = "") => `<button type="button" class="sn${cls}${at === key ? " on" : ""}" id="${id}" style="order:${ORDER[key] ?? 50}"${at === key ? ' aria-current="page"' : ""}>`
     + `<svg viewBox="0 0 24 24" aria-hidden="true">${SIDE_ICON[key]}</svg><span>${label}</span>${extra}</button>`;
-  // Expenses, under RBH SOWs (Andrew 3 Nov 2026): the board's expense claims, signed in as you; in the main area on a computer.
-  const more = [WHO?.canCost ? item("sowsnav", "sows", "RBH SOWs", " rbh") : "", WHO?.email ? item("expensesnav", "expenses", "Expenses", "", expBadge()) : "", SPONSORS_ON ? item("sponsors", "sponsors", "Sponsors") : "",
+  const isPres = /^president@ongia\.ca$/i.test(WHO?.email ?? "");
+  const more = [isPres ? item("newsnav", "newsroom", "Newsroom") : "", item("reportsnav", "reports", "Reports"), item("downloadsnav", "downloads", "Downloads"),
+    WHO?.canCost ? item("sowsnav", "sows", "RBH SOWs", " rbh") : "", WHO?.email ? item("expensesnav", "expenses", "Expenses", "", expBadge()) : "", SPONSORS_ON ? item("sponsors", "sponsors", "Sponsors") : "",
     // The board's annual review (Andrew 25 Nov 2026), on its own page with its own sign-in. Called "Annual review", not
     // "Board": the board members themselves are under Admin. The Sandbox is gone (Andrew 25 Nov 2026: "we don't need it").
     WHO?.canCost ? item("boardnav", "board", "Annual review") : "",
-    // The Newsroom (Andrew 28 Nov 2026): the nightly news posts, the president only (the server checks too).
-    /^president@ongia\.ca$/i.test(WHO?.email ?? "") ? item("newsnav", "newsroom", "Newsroom") : ""].filter(Boolean);
+    // The directors' onboarding sign-off (Andrew 23 Dec 2026), on the review page beside the review.
+    WHO?.email ? item("signoffnav", "signoff", "Sign-off") : ""].filter(Boolean);
+  const has = (k) => more.join("").includes(`id="${k}"`);
+  const head = (label, order, show) => (show ? `<div class="shd" style="order:${order}" aria-hidden="true">${label}</div>` : "");
   const who = WHO?.name || WHO?.email || "";
   const initials = (who || "Desk").split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  el.innerHTML = `<img class="slogo" src="/assets/ongia-logo-tagline-dark.png" alt="ONGIA: Knowledge. Network. Impact." width="188" height="48"><div class="sroom">Briefing Room</div>
-    <div class="snav">${item("eventsnav", "events", "Events")}${item("theyear", "year", "The year")}${item("reportsnav", "reports", "Reports")}${item("downloadsnav", "downloads", "Downloads")}${item("letters", "letters", "Letters")}${item("admin", "admin", "Admin", "", attnBadge())}
-      ${more.length ? `<button type="button" class="sn snmore" id="snmore" aria-expanded="false" aria-controls="smore"><svg viewBox="0 0 24 24" aria-hidden="true">${SIDE_ICON.more}</svg><span>More</span></button><div class="smore" id="smore">${more.join("")}</div>` : ""}</div>
+  el.innerHTML = `<img class="slogo" src="/assets/ongia-logo-tagline-dark.png" alt="ONGIA: Knowledge. Network. Impact." width="188" height="48"><div class="sroom">ONGIA HQ</div>
+    <div class="snav">${head("Events", 0, true)}${head("Reports &amp; letters", 10, true)}${head("Staffing &amp; money", 20, has("sowsnav") || has("expensesnav") || has("sponsors"))}${head("Board", 30, true)}
+      ${item("eventsnav", "events", "Events")}${item("theyear", "year", "The year")}${item("letters", "letters", "Letters")}${item("admin", "admin", "Admin", "", attnBadge())}
+      ${more.length ? `<button type="button" class="sn snmore" id="snmore" aria-expanded="false" aria-controls="smore" style="order:99"><svg viewBox="0 0 24 24" aria-hidden="true">${SIDE_ICON.more}</svg><span>More</span></button><div class="smore" id="smore">${more.join("")}</div>` : ""}</div>
     <div class="sme"><i aria-hidden="true">${esc(initials)}</i><div><b>${esc(who || "Signed in with the key")}</b><span>${esc(sideRole())}</span></div></div>`;
   const go = (id, v) => { const b = document.getElementById(id); if (b) b.onclick = () => { view = v; render(); }; };
   go("eventsnav", { name: "list" }); go("theyear", { name: "year", year: null }); go("reportsnav", { name: "reports", sub: "ongia" }); go("downloadsnav", { name: "downloads" }); go("letters", { name: "letters" });
   go("sowsnav", { name: "sows" }); go("sponsors", { name: "sponsors" }); go("newsnav", { name: "newsroom" });
+  const so = document.getElementById("signoffnav");
+  if (so) so.onclick = () => { location.href = "/board#/signoff"; };
   document.getElementById("admin").onclick = () => { view = { name: "admin", tab: ATTN ? "agencies" : "board" }; render(); };
   const bn = document.getElementById("boardnav");
   if (bn) bn.onclick = () => { location.href = "/board"; };
