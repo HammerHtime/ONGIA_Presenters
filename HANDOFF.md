@@ -3,7 +3,7 @@
 Read this first in a new chat, with `CLAUDE.md` (how Andrew works) and `README.md` (how the desk works).
 Keep it current at the end of every piece of work: what is live, what is waiting, and what is next.
 
-_Last updated: 22 Dec 2026_
+_Last updated: 23 Dec 2026_
 
 ## Live
 
@@ -14,9 +14,8 @@ _Last updated: 22 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-| Branch | What it does | Checked |
-|---|---|---|
-| `wix-link-fix` | A Wix event's page address was saved as Wix's { base, path } (all 11 linked events), so the Website box's registration link read "[object Object]" and a website send would have carried it. It's now one web address when saved, read and sent to the CFAOC site; the nightly Wix sweep repairs the stored ones. | website and wixtwo server tests; Website and Wix screen tests; the real Moncton link comes out right |
+Nothing. Published 23 Dec 2026: Wix links saved and sent as one web address (`wix-link-fix`; the nightly sweep
+repairs the 11 stored ones), and the board review's "rated by N/M" count per director (`review-peer-counts`).
 
 When Andrew says "publish", merge everything waiting in one go.
 
