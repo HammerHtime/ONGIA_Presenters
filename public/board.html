@@ -79,6 +79,18 @@
   @media (max-width:640px){.prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n b" "s b";row-gap:1px;padding-top:7px;padding-bottom:7px}
     .prow .n{grid-area:n}.prow .st{grid-area:s;white-space:normal;font-size:12.5px;line-height:1.3}.prow > :nth-child(3){grid-area:b}}
   @media (max-width:640px){.row .n small{display:none}.bar{grid-template-columns:minmax(0,1fr) 92px 34px}.grid2{grid-template-columns:1fr}.pick.head{font-size:10px}}
+  /* The directors' sign-off (Andrew 23 Dec 2026, option A): one line per document; the one being signed opens in place. */
+  @font-face{font-family:"Signature";font-display:swap;src:url(/assets/fonts/GreatVibes-Regular.woff2) format("woff2"),url(/assets/fonts/GreatVibes-Regular.ttf) format("truetype")}
+  .row.opened{background:var(--gold-pale)}
+  .doc{padding:12px 16px 14px;border-top:1px solid var(--edge);font-size:14px}
+  .doc p{margin:0 0 8px;color:var(--ink-mid)} .doc .sub{font:600 12.5px "DM Sans";color:var(--ink);margin:12px 0 2px}
+  .ck{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:14px;line-height:1.38;cursor:pointer}
+  .ck input{flex:0 0 22px;width:22px;height:22px;margin:0;accent-color:var(--navy)}
+  .ck.done{cursor:default;color:var(--ink-mid)}
+  .stmt{font-style:italic;color:var(--ink-mid);margin:8px 0 0}
+  .sigbox{margin-top:12px;border-top:1px solid var(--edge);padding-top:10px}
+  .sigline{font-family:"Signature",var(--fd),cursive;font-size:32px;line-height:1.2;color:var(--navy);border-bottom:1.5px solid var(--border);min-height:46px;padding-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .soset .pick{grid-template-columns:minmax(0,1fr) 70px 70px}
 </style>
 </head>
 <body>
@@ -173,11 +185,15 @@ const back = (to = "#/", label = "Back") => `<a class="back" href="${to}">‹ ${
 async function show() {
   if (!SESSION) return signInScreen();
   const [a, id, b, k] = route();
-  HOME ??= await api("");
+  // The sign-off has its own door (/api/signoff): it can be open when the review isn't, and the other way round.
+  if (route()[0] === "signoff") HOME ??= await api("").catch(() => ({ me: { email: "", name: "" }, cycles: [], open: false }));
+  else HOME ??= await api("");
+  SO = await soapi("").catch(() => null);
   $("me").textContent = HOME.me.name || HOME.me.email;
   // Back to the Briefing Room (Andrew 25 Nov 2026: "I can't get back to the main screen"), for anyone who came from the desk.
   $("todesk").hidden = !deskSession();
   window.scrollTo(0, 0);
+  if (a === "signoff") return id === "all" ? signoffAllView() : signoffView();
   if (a === "new") return newCycleView();
   if (a === "testers") return testersView();
   if (a === "c" && id) {
@@ -198,6 +214,160 @@ async function show() {
   return homeView();
 }
 
+/* ---------- Sign-off: the directors' onboarding documents (Andrew 23 Dec 2026, option A) ---------- */
+/*
+ * Four documents in one list, one line each: its short name, how often it's signed, the status, one button. Tapping
+ * opens the document in place to read, tick, and sign with your typed full legal name, as on the presenter agreement.
+ * Signed records can't be changed. The president and the "sees everyone" list get Everyone: one line per director.
+ */
+let SO = null, SO_OPEN = "", SO_ALL = null, SO_FILTER = "todo";
+const SO_LABEL = { "not-started": "Not started", "in-progress": "In progress", complete: "Complete", "coi-due": "COI due" };
+const SO_CLS = { "not-started": "late", "in-progress": "wt", complete: "ok", "coi-due": "wt" };
+const soDue = () => (SO?.me?.mustSign ? SO.docs.filter((d) => d.due).length + (SO.me.profile?.phone && SO.me.profile?.agency && SO.me.profile?.rank && SO.me.profile?.bio ? 0 : 1) : 0);
+async function soapi(qs, { method = "GET", body, raw = false } = {}) {
+  let res;
+  try { res = await fetch(`/api/signoff${qs}`, { method, headers: { "x-review-key": SESSION, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error("No connection. Check your signal and try again."); }
+  if (raw && res.ok) return res;
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(out.error || `Something went wrong (${res.status}).`), { status: res.status });
+  return out;
+}
+async function soPdf(key, btn) {
+  if (btn) btn.disabled = true;
+  try { const r = await soapi(`?pdf=${encodeURIComponent(key)}`, { raw: true }); const url = URL.createObjectURL(await r.blob()); window.open(url, "_blank") || (location.href = url); }
+  catch (e) { toast(e.message, true); }
+  if (btn) btn.disabled = false;
+}
+function soTabs(on) {
+  const c = (HOME?.cycles ?? []).filter((x) => !x.sample && x.mine && x.phase !== "closed")[0];
+  const t = [...(c ? [["mine", "My review", `#/c/${c.id}`], ["todo", "To review", `#/c/${c.id}/todo`], ["done", "Done", `#/c/${c.id}/done`]] : [["home", "Review", "#/"]]), ["signoff", "Sign-off", "#/signoff"]];
+  return `<nav class="tabs" aria-label="Review">${t.map(([k, l, h]) => `<a href="${h}" class="${k === on ? "on" : ""}"${k === on ? ' aria-current="page"' : ""}>${l}${k === "signoff" && soDue() ? ` <span class="n">${soDue()}</span>` : ""}</a>`).join("")}</nav>`;
+}
+const soWhen = (d) => d.signed ? (d.due ? `Due · signed ${fmt(d.signed.signedAt)}` : `Signed ${fmt(d.signed.signedAt)}`) : "To sign";
+function soDocBody(d, P) {
+  const signed = d.signed && !d.due ? d.signed : null;
+  const ck = (t, i, extra = "") => `<label class="ck${signed ? " done" : ""}"><input type="checkbox" data-ck="${i}"${signed ? " checked disabled" : ""}${extra}><span>${esc(t)}</span></label>`;
+  const n1 = (d.checks ?? []).length;
+  let h = (d.body ?? []).map(([b, t]) => `<p><b>${esc(b)}</b> ${esc(t)}</p>`).join("");
+  h += (d.checks ?? []).map((t, i) => ck(t, i)).join("");
+  if (d.heading2) h += `<div class="sub">${esc(d.heading2)}</div>` + d.checks2.map((t, i) => ck(t, n1 + i)).join("");
+  if (d.choice) h += `<div class="sub">Choose one</div>` + d.choice.map((t, i) => `<label class="ck${signed ? " done" : ""}"><input type="radio" name="coi" value="${i}"${signed && signed.choice === i ? " checked" : ""}${signed ? " disabled" : ""}><span>${esc(t)}</span></label>`).join("")
+    + `<div id="so-det"${signed?.choice === 1 || (!signed && P.choice === 1) ? "" : " hidden"}><textarea id="so-details" placeholder="Describe the conflict" aria-label="Describe the conflict"${signed ? " disabled" : ""}>${esc(signed?.details ?? "")}</textarea><p class="hint">This goes to the President and the Legal Advisor only.</p></div>`;
+  if (d.statement) h += `<p class="stmt">"${esc(d.statement)}"</p>`;
+  if (signed) return h + `<div class="sigbox"><div class="sigline">${esc(signed.signature)}</div><p class="hint">${esc(signed.legalName)} · ${esc(signed.agency)}${signed.rank ? ` · ${esc(signed.rank)}` : ""}${signed.year ? ` · ${signed.year} declaration` : ""} · signed ${fmt(signed.signedAt)}</p></div>`;
+  const pr = SO.me.profile ?? {};
+  return h + `<div class="sigbox">
+    <label class="f" for="so-legal">Full legal name</label><input type="text" id="so-legal" autocomplete="name" value="${esc(P.legalName ?? pr.legalName ?? "")}">
+    ${d.fields.includes("agency") ? `<label class="f" for="so-agency">Home agency or employer</label><input type="text" id="so-agency" autocomplete="organization" value="${esc(P.agency ?? pr.agency ?? "")}">` : ""}
+    ${d.fields.includes("rank") ? `<label class="f" for="so-rank">Position or rank</label><input type="text" id="so-rank" autocomplete="organization-title" value="${esc(P.rank ?? pr.rank ?? "")}">` : ""}
+    ${ck(SO.esign, "esign")}
+    <label class="f" for="so-sign">Type your full legal name to sign</label><input type="text" id="so-sign" autocomplete="off" value="${esc(P.signature ?? "")}">
+    <div class="sigline" id="so-line">${esc(P.signature ?? "") || "&nbsp;"}</div>
+    <div class="foot" style="padding:12px 0 0;border:0"><button class="btn gold" id="so-go" type="button">Sign</button><span class="hint" id="so-why"></span></div></div>`;
+}
+const SO_DRAFT = {};
+function signoffView() {
+  if (!SO) { ROOT.innerHTML = `${back()}<div class="say mu">The sign-off isn't open to you yet.</div>`; return; }
+  const n = SO.docs.filter((d) => d.signed && !d.due).length;
+  // Your details first (Andrew 23 Dec 2026; no headshots for directors): phone, Bonvoy, home agency, rank, a short bio.
+  const pr = SO.me.profile ?? {};
+  const detailsDone = !!(pr.phone && pr.agency && pr.rank && pr.bio);
+  const dOpen = SO_OPEN === "details";
+  const detailsRow = SO.me.mustSign ? `<div class="row${dOpen ? " opened" : ""}"><span class="n">${dOpen ? "<b>Your details</b>" : "Your details"} <small>phone, agency, bio</small></span>
+      <span class="st ${detailsDone ? "ok" : "wt"}">${detailsDone ? "Done" : "To fill in"}</span><button class="mini${!detailsDone && !dOpen ? " gold" : ""}" type="button" data-doc="details">${dOpen ? "Close" : detailsDone ? "Edit" : "Fill in"}</button></div>
+    ${dOpen ? `<div class="doc" id="so-doc"><div class="grid2"><div><label class="f" for="pf-phone">Phone</label><input type="text" id="pf-phone" inputmode="tel" autocomplete="tel" value="${esc(pr.phone ?? "")}"></div>
+      <div><label class="f" for="pf-bonvoy">Marriott Bonvoy <small style="font-weight:400;color:var(--muted)">optional</small></label><input type="text" id="pf-bonvoy" value="${esc(pr.bonvoy ?? "")}"></div></div>
+      <label class="f" for="pf-agency">Home agency or employer</label><input type="text" id="pf-agency" autocomplete="organization" value="${esc(pr.agency ?? "")}">
+      <label class="f" for="pf-rank">Position or rank</label><input type="text" id="pf-rank" autocomplete="organization-title" value="${esc(pr.rank ?? "")}">
+      <label class="f" for="pf-bio">Short bio</label><textarea id="pf-bio" rows="4" placeholder="A few lines about your work, up to 150 words">${esc(pr.bio ?? "")}</textarea><p class="hint" id="pf-n"></p>
+      <div class="foot" style="padding:12px 0 0;border:0"><button class="btn gold" id="pf-go" type="button">Save</button><span class="hint" id="so-why"></span></div></div>` : ""}` : "";
+  const rows = SO.me.mustSign ? detailsRow + SO.docs.map((d) => {
+    const open = SO_OPEN === d.id, done = d.signed && !d.due;
+    return `<div class="row${open ? " opened" : ""}"><span class="n">${open ? `<b>${esc(d.short)}</b>` : esc(d.short)} <small>${d.renews === "yearly" ? "yearly" : "once"}</small></span>
+      <span class="st ${done ? "ok" : "wt"}">${esc(soWhen(d))}</span><button class="mini${!done && !open ? " gold" : ""}" type="button" data-doc="${d.id}">${open ? "Close" : done ? "View" : "Sign"}</button></div>
+      ${open ? `<div class="doc" id="so-doc"><p style="font-weight:600;color:var(--ink)">${esc(d.title)}</p>${soDocBody(d, SO_DRAFT[d.id] ?? {})}</div>` : ""}`;
+  }).join("") : `<div class="row"><span class="n mu">You're not a director on the board list, so there's nothing for you to sign.</span><span></span><span></span></div>`;
+  ROOT.innerHTML = `${back()}${!SO.open ? `<div class="testbar">Testing: only the testers can see this. The board can't until it's opened to them.</div>` : ""}
+    <h1>Sign-off</h1>
+    <div class="cap">Onboarding${SO.me.mustSign ? ` · ${n} of 4 signed` : ""}</div><div class="card">${rows}</div>
+    ${SO.me.mustSign ? `<p class="hint">Your details, then four documents. Three are signed once; the conflict-of-interest declaration every year.${n ? ` <a href="#" id="so-mypdf">Your signed copy (PDF)</a>` : ""}</p>` : ""}
+    ${SO.all ? `<div class="foot" style="padding:12px 0 0;border:0"><a class="mini" href="#/signoff/all">Everyone's status</a></div>` : ""}${soTabs("signoff")}`;
+  ROOT.querySelectorAll("[data-doc]").forEach((b) => b.onclick = () => { soKeep(); SO_OPEN = SO_OPEN === b.dataset.doc ? "" : b.dataset.doc; signoffView(); $("so-doc")?.scrollIntoView({ block: "nearest" }); });
+  $("so-mypdf")?.addEventListener("click", (e) => { e.preventDefault(); soPdf(SO.me.key); });
+  if (SO_OPEN === "details") {
+    const bio = $("pf-bio"), n = () => { const w = bio.value.trim().split(/\s+/).filter(Boolean).length; $("pf-n").textContent = `${w} of 150 words`; $("pf-n").style.color = w > 150 ? "var(--late)" : ""; };
+    bio.oninput = n; n();
+    $("pf-go").onclick = async (e) => { const b = e.currentTarget; b.disabled = true; $("so-why").textContent = "";
+      try { await soapi("?profile=1", { method: "POST", body: { phone: $("pf-phone").value, bonvoy: $("pf-bonvoy").value, agency: $("pf-agency").value, rank: $("pf-rank").value, bio: bio.value } });
+        SO = await soapi(""); SO_OPEN = SO.docs.find((x) => x.due)?.id ?? ""; toast("Your details are saved."); signoffView(); }
+      catch (x) { $("so-why").textContent = x.message; b.disabled = false; } };
+    return;
+  }
+  if (!SO_OPEN || !$("so-go")) return;
+  const line = $("so-line"), sig = $("so-sign");
+  sig.oninput = () => { line.innerHTML = esc(sig.value) || "&nbsp;"; };
+  ROOT.querySelectorAll('input[name="coi"]').forEach((r) => r.onchange = () => { $("so-det").hidden = r.value !== "1" || !r.checked; });
+  $("so-go").onclick = async (e) => {
+    const b = e.currentTarget, d = SO.docs.find((x) => x.id === SO_OPEN);
+    const body = soRead(d);
+    b.disabled = true; $("so-why").textContent = "";
+    try {
+      const r = await soapi(`?sign=${d.id}`, { method: "POST", body });
+      delete SO_DRAFT[d.id];
+      SO = await soapi("");
+      const next = SO.docs.find((x) => x.due);
+      SO_OPEN = next ? next.id : "";
+      toast(r.status.status === "complete" ? "All four signed. Thank you." : `${d.short}: signed.`);
+      signoffView();
+    } catch (x) { $("so-why").textContent = x.message; b.disabled = false; }
+  };
+}
+function soRead(d) {
+  const v = (id) => $(id)?.value ?? "";
+  const checks = [...ROOT.querySelectorAll("#so-doc input[data-ck]")].filter((i) => i.dataset.ck !== "esign").map((i) => i.checked);
+  const ch = ROOT.querySelector('#so-doc input[name="coi"]:checked');
+  return { legalName: v("so-legal"), agency: v("so-agency"), rank: v("so-rank"), signature: v("so-sign"), checks, esign: !!ROOT.querySelector('#so-doc input[data-ck="esign"]')?.checked,
+    ...(d.choice ? { choice: ch ? Number(ch.value) : null, details: v("so-details") } : {}) };
+}
+// Moving to another document keeps what you'd typed in this one (not the ticks: you tick them as you read).
+function soKeep() {
+  if (!SO_OPEN || SO_OPEN === "details" || !$("so-go")) return;
+  const d = SO.docs.find((x) => x.id === SO_OPEN), r = soRead(d);
+  SO_DRAFT[d.id] = { legalName: r.legalName, agency: r.agency, rank: r.rank, signature: r.signature, choice: r.choice };
+}
+async function signoffAllView() {
+  if (!SO?.all) { ROOT.innerHTML = `${back("#/signoff")}<div class="say mu">Only the president and the executive see everyone's sign-off.</div>`; return; }
+  SO_ALL = await soapi("?all=1");
+  const R = SO_ALL.rows;
+  const todo = R.filter((r) => r.status !== "complete"), due = R.filter((r) => r.status === "coi-due");
+  const list = SO_FILTER === "todo" ? todo : SO_FILTER === "due" ? due : R;
+  const chip = (k, l, n) => `<button class="chip${SO_FILTER === k ? " on" : ""}" type="button" data-f="${k}">${l} ${n}</button>`;
+  const st = SO_ALL.settings;
+  const nm = (e) => (st?.board ?? []).find((m) => m.email === e)?.name ?? e;
+  ROOT.innerHTML = `${back("#/signoff")}<h1>Board sign-off</h1>
+    <div class="card"><div class="chips">${chip("todo", "Not done", todo.length)}${chip("due", "COI due", due.length)}${chip("all", "All", R.length)}<button class="mini" id="so-csv" type="button" style="margin-left:auto">Export</button></div>
+    ${list.map((r) => `<div class="row"><span class="n">${esc(r.name)}${r.conflict ? ` <b class="late" style="font-size:12.5px">· conflict</b>` : ""} <small>${r.status === "coi-due" ? `COI from ${fmt(r.coiAt)}` : `${r.signed} of 4`}</small></span>
+      <span class="st ${SO_CLS[r.status]}">${SO_LABEL[r.status]}</span>${r.signed ? `<button class="mini" type="button" data-pdf="${r.key}">PDF</button>` : `<span class="mini" style="visibility:hidden">PDF</span>`}</div>`).join("") || `<div class="row"><span class="n mu">Nobody here.</span><span></span><span></span></div>`}</div>
+    ${st ? `<details class="fold"><summary><b>${st.open ? "Open to the board" : "Testers only"}</b> · emails ${st.mail ? "on" : "off"} · sees everyone: ${esc(st.viewers.map(nm).join(", ") || "only you")} · conflicts to: ${esc(["you", ...st.coiTo.map(nm)].join(", "))} · Change</summary><div class="in soset">
+      <label class="ck"><input type="checkbox" id="so-open"${st.open ? " checked" : ""}><span>Open to the board (until then, only the review's testers see it)</span></label>
+      <label class="ck"><input type="checkbox" id="so-mail"${st.mail ? " checked" : ""}><span>Send new directors the welcome, a weekly reminder until they're done, and each January's conflict-of-interest renewal</span></label>
+      <div class="pick head"><span>Board member</span><span>Sees all</span><span>Conflicts</span></div>
+      ${st.board.filter((m) => m.email !== HOME?.me?.email).map((m) => `<div class="pick"><span class="n">${esc(m.name)}${st.advisors.some((a) => a.email === m.email) ? " <small>advisor</small>" : ""}</span>
+        <span class="c"><input type="checkbox" data-v="${esc(m.email)}"${st.viewers.includes(m.email) ? " checked" : ""} aria-label="${esc(m.name)} sees everyone"></span>
+        <span class="c"><input type="checkbox" data-c="${esc(m.email)}"${st.coiTo.includes(m.email) ? " checked" : ""} aria-label="${esc(m.name)} gets conflicts"></span></div>`).join("")}
+      <div class="foot" style="padding:12px 0 0;border:0"><button class="btn gold" id="so-save" type="button">Save</button></div>
+      <p class="hint">Sees all: every director's status and signed documents. Conflicts: a declared conflict's details, and an email when one is declared.</p></div></details>` : ""}${soTabs("signoff")}`;
+  ROOT.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { SO_FILTER = b.dataset.f; signoffAllView(); });
+  ROOT.querySelectorAll("[data-pdf]").forEach((b) => b.onclick = () => soPdf(b.dataset.pdf, b));
+  $("so-csv").onclick = async (e) => { const b = e.currentTarget; b.disabled = true;
+    try { const r = await soapi("?export=csv", { raw: true }); const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `ONGIA director sign-off ${new Date().toISOString().slice(0, 10)}.csv`; a.click(); } catch (x) { toast(x.message, true); }
+    b.disabled = false; };
+  $("so-save")?.addEventListener("click", async (e) => { const b = e.currentTarget; b.disabled = true;
+    try { await soapi("?settings=1", { method: "PUT", body: { open: $("so-open").checked, mail: $("so-mail").checked, viewers: [...ROOT.querySelectorAll("[data-v]:checked")].map((i) => i.dataset.v), coiTo: [...ROOT.querySelectorAll("[data-c]:checked")].map((i) => i.dataset.c) } });
+      SO = await soapi(""); toast("Saved."); signoffAllView(); } catch (x) { toast(x.message, true); b.disabled = false; } });
+}
+
 /* ---------- Board › Review ---------- */
 function frame(inner) {
   // "Annual review" (Andrew 25 Nov 2026): the board members themselves are under the desk's Admin, so this page is named for what it is.
@@ -209,11 +379,13 @@ function homeView() {
   const list = H.cycles.map((c) => `<div class="row"><span class="n">${c.sample ? "Sample (made-up names)" : `${c.year} review`}${c.test && !c.sample ? " · test" : ""} <small>${c.directors} directors</small></span>
       <span class="st ${c.phase === "closed" ? "mu" : "ok"}">${c.phase === "scheduled" ? `Starts ${fmt(c.selfOpens)}` : c.phase === "closed" ? "Closed" : c.rolling ? "Open" : `${PHASE[c.phase]} · to ${fmt(c.phase === "self" ? c.peerOpens : c.closes)}`}</span>
       <a class="mini" href="#/c/${esc(c.id)}">Open</a></div>`).join("");
+  const soRow = SO && (SO.me.mustSign || SO.all) ? `<div class="cap">Sign-off</div><div class="card"><div class="row"><span class="n">Onboarding documents <small>${SO.me.mustSign ? `${SO.status.signed} of 4 signed` : "everyone's status"}</small></span>
+      <span class="st ${SO.status.status === "complete" ? "ok" : "wt"}">${SO.me.mustSign ? SO_LABEL[SO.status.status] : ""}</span><a class="mini" href="#/signoff">Open</a></div></div>` : "";
   ROOT.innerHTML = frame(`${!H.open ? `<div class="testbar">Testing: only the testers can see this. The board can't until it's opened to them.</div>` : ""}
     <div class="card">${list || `<div class="row"><span class="n mu">No review yet.</span><span></span><span></span></div>`}</div>
     ${H.me.manage ? `<details class="fold"><summary><b>Run a review</b> · start one, a sample, who tests it</summary><div class="in">
       <div class="foot" style="padding:6px 0 0;border:0"><a class="mini gold" href="#/new">Start a review</a><button class="mini" id="sample" type="button">Make a sample with made-up names</button><a class="mini" href="#/testers">Who can see it</a></div>
-      <p class="hint">A sample is a finished review of made-up directors, for seeing every screen. Only the testers see it, and deleting it removes everything.</p></div></details>` : ""}`);
+      <p class="hint">A sample is a finished review of made-up directors, for seeing every screen. Only the testers see it, and deleting it removes everything.</p></div></details>` : ""}${soRow}`);
   $("sample")?.addEventListener("click", async (e) => { e.target.disabled = true; try { const r = await api("?sample=1", { method: "POST" }); HOME = null; location.hash = `#/c/${r.cycle}`; } catch (x) { toast(x.message, true); e.target.disabled = false; } });
   // One review open: straight into it, for the president and VP too (Andrew, 15 Dec 2026: "why the extra screen?").
   // Back (#/) still shows this list, where Run a review lives.
@@ -239,8 +411,8 @@ function reviewState(C) {
 function tabsHtml(C, on) {
   if (!C.mine) return "";
   const st = reviewState(C);
-  const t = [["mine", "My review", `#/c/${C.id}`], ["todo", "To review", `#/c/${C.id}/todo`], ["done", "Done", `#/c/${C.id}/done`], ...(C.progress ? [["progress", "Progress", `#/c/${C.id}/progress`]] : [])];
-  return `<nav class="tabs" aria-label="Review">${t.map(([k, l, h]) => `<a href="${h}" class="${k === on ? "on" : ""}"${k === on ? ' aria-current="page"' : ""}>${l}${k === "todo" && st.todo.length ? ` <span class="n">${st.todo.length}</span>` : ""}</a>`).join("")}</nav>`;
+  const t = [["mine", "My review", `#/c/${C.id}`], ["todo", "To review", `#/c/${C.id}/todo`], ["done", "Done", `#/c/${C.id}/done`], ...(C.progress ? [["progress", "Progress", `#/c/${C.id}/progress`]] : []), ...(SO ? [["signoff", "Sign-off", "#/signoff"]] : [])];
+  return `<nav class="tabs" aria-label="Review">${t.map(([k, l, h]) => `<a href="${h}" class="${k === on ? "on" : ""}"${k === on ? ' aria-current="page"' : ""}>${l}${k === "todo" && st.todo.length ? ` <span class="n">${st.todo.length}</span>` : ""}${k === "signoff" && soDue() ? ` <span class="n">${soDue()}</span>` : ""}</a>`).join("")}</nav>`;
 }
 function cycleHead(C) {
   const phaseLine = C.rolling ? (C.closedAt ? `closed ${fmt(C.closedAt)}` : `open${C.selfBy ? ` · self-reviews by ${fmt(C.selfBy)}` : ""}`) : C.phase === "scheduled" ? `starts ${fmt(C.selfOpens)}` : C.phase === "self" ? `self-review week · to ${fmt(C.peerOpens)}` : C.phase === "peer" ? `peer round · closes ${fmt(C.closes)}` : "closed";

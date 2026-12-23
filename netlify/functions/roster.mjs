@@ -1,3 +1,4 @@
+import { startOnboarding } from "./lib/onboarding.mjs";
 import { json, fail, requireAdmin, adminWho, text, isEmail } from "./lib/http.mjs";
 import { deskOwners, isOwner } from "./lib/auth.mjs";
 import { formatPhone } from "./lib/phone.mjs";
@@ -104,7 +105,12 @@ export default async (req) => {
       if (m.role === "advisor") { m.review = false; m.firstYear = false; }
       else if ((m.role === "president" || m.role === "vp") && before.get(m.email.toLowerCase())?.role !== m.role) m.review = true;
     }
+    // Someone new on the board list starts onboarding (Andrew 23 Dec 2026): ticked first year for the annual review (a
+    // self-review only) and given the checklist. Not an advisor (not a director), and not the list's first save.
+    const fresh = canGrant && before.size ? members.filter((m) => !before.has(m.email.toLowerCase()) && !moved.some((x) => x.to.toLowerCase() === m.email.toLowerCase()) && m.role !== "advisor") : [];
+    for (const m of fresh) { m.review = true; m.firstYear = true; }
     await putRoster(members);
+    for (const m of fresh) await startOnboarding(m, "board list").catch((e) => console.log(`onboarding for ${m.email} not started: ${e.message}`));
     // A board member's address changed here follows them onto every event they're on (Andrew 17 Nov 2026: Tyler's
     // was mistyped, and three events kept the wrong one): the board list, the lead's reviewer and contact, who is told.
     const updated = moved.length ? await moveAddresses(moved) : [];
