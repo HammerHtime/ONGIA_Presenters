@@ -159,6 +159,13 @@ ok("…and its key names only the colleague rated", rateKeys.every((k) => k.star
 const prog = await call(E("vp"), `?cycle=${c.id}`);
 ok("the committee sees who's done", prog.progress?.find((p) => p.name === "Vp Sample")?.peersSent === 1 && prog.progress.find((p) => p.name === "D1 Sample").self === true);
 ok("…with no answers in it", !JSON.stringify(prog.progress).includes("Comment") && !JSON.stringify(prog.progress).includes("ratings"));
+// How many colleagues have rated each director (Andrew 23 Dec 2026): a count of the ratings about them, and how many can.
+{
+  const d1 = prog.progress.find((p) => p.name === "D1 Sample"), d2 = prog.progress.find((p) => p.name === "D2 Sample");
+  ok("each director shows how many colleagues have rated them, of how many can", d1.ratedBy === 6 && d1.raters === 6 && d2.ratedBy === 0 && d2.raters === 6, JSON.stringify({ d1, d2 }));
+  ok("the president's is a count only (the whole board rates them in the executive questions)", prog.progress.find((p) => p.president).raters === null);
+  ok("a first-year director has none to count", prog.progress.find((p) => p.firstYear).raters === null);
+}
 ok("the president sees the progress too", Array.isArray((await call(E("pres"), `?cycle=${c.id}`)).progress));
 ok("a director doesn't", (await call(E("d2"), `?cycle=${c.id}`)).progress === undefined);
 

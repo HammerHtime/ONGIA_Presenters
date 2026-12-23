@@ -429,8 +429,14 @@ export async function progressOf(c) {
   return Promise.all(c.directors.map(async (d) => {
     const [self, done] = await Promise.all([getSelf(c, d.email), getDone(c, d.email)]);
     const owed = peersOf(c, d.email).length;
-    return { key: keyOf(d.email), name: d.name, firstYear: !!d.firstYear, president: isPresidentOf(c, d.email), committee: isCommittee(c, d.email),
+    // How many colleagues have rated them so far, and how many can (Andrew 23 Dec 2026: "a count of finished peer reviews
+    // per director"). A count of the saved ratings about them, which carry no reviewer. The president is also rated by
+    // the whole board in the executive questions, so theirs has no "of".
+    const president = isPresidentOf(c, d.email);
+    const ratedBy = (await listMetaKeys(`review:rate:${c.id}:${keyOf(d.email)}:`)).length;
+    return { key: keyOf(d.email), name: d.name, firstYear: !!d.firstYear, president, committee: isCommittee(c, d.email),
       self: !!self?.sentAt, peersSent: done.peers.length, peersOwed: owed, board: !!done.board,
+      ratedBy, raters: president || d.firstYear ? null : reviewersOf(c, d).length,
       finished: !!self?.sentAt && done.peers.length >= owed && !!done.board };
   }));
 }
