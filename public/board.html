@@ -349,8 +349,9 @@ async function signoffAllView() {
     <div class="card"><div class="chips">${chip("todo", "Not done", todo.length)}${chip("due", "COI due", due.length)}${chip("all", "All", R.length)}<button class="mini" id="so-csv" type="button" style="margin-left:auto">Export</button></div>
     ${list.map((r) => `<div class="row"><span class="n">${esc(r.name)}${r.conflict ? ` <b class="late" style="font-size:12.5px">· conflict</b>` : ""} <small>${r.status === "coi-due" ? `COI from ${fmt(r.coiAt)}` : `${r.signed} of 4`}</small></span>
       <span class="st ${SO_CLS[r.status]}">${SO_LABEL[r.status]}</span>${r.signed ? `<button class="mini" type="button" data-pdf="${r.key}">PDF</button>` : `<span class="mini" style="visibility:hidden">PDF</span>`}</div>`).join("") || `<div class="row"><span class="n mu">Nobody here.</span><span></span><span></span></div>`}</div>
-    ${st ? `<details class="fold"><summary><b>${st.open ? "Open to the board" : "Testers only"}</b> · sees everyone: ${esc(st.viewers.map(nm).join(", ") || "only you")} · conflicts to: ${esc(["you", ...st.coiTo.map(nm)].join(", "))} · Change</summary><div class="in soset">
+    ${st ? `<details class="fold"><summary><b>${st.open ? "Open to the board" : "Testers only"}</b> · emails ${st.mail ? "on" : "off"} · sees everyone: ${esc(st.viewers.map(nm).join(", ") || "only you")} · conflicts to: ${esc(["you", ...st.coiTo.map(nm)].join(", "))} · Change</summary><div class="in soset">
       <label class="ck"><input type="checkbox" id="so-open"${st.open ? " checked" : ""}><span>Open to the board (until then, only the review's testers see it)</span></label>
+      <label class="ck"><input type="checkbox" id="so-mail"${st.mail ? " checked" : ""}><span>Send new directors the welcome, a weekly reminder until they're done, and each January's conflict-of-interest renewal</span></label>
       <div class="pick head"><span>Board member</span><span>Sees all</span><span>Conflicts</span></div>
       ${st.board.filter((m) => m.email !== HOME?.me?.email).map((m) => `<div class="pick"><span class="n">${esc(m.name)}${st.advisors.some((a) => a.email === m.email) ? " <small>advisor</small>" : ""}</span>
         <span class="c"><input type="checkbox" data-v="${esc(m.email)}"${st.viewers.includes(m.email) ? " checked" : ""} aria-label="${esc(m.name)} sees everyone"></span>
@@ -363,7 +364,7 @@ async function signoffAllView() {
     try { const r = await soapi("?export=csv", { raw: true }); const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `ONGIA director sign-off ${new Date().toISOString().slice(0, 10)}.csv`; a.click(); } catch (x) { toast(x.message, true); }
     b.disabled = false; };
   $("so-save")?.addEventListener("click", async (e) => { const b = e.currentTarget; b.disabled = true;
-    try { await soapi("?settings=1", { method: "PUT", body: { open: $("so-open").checked, viewers: [...ROOT.querySelectorAll("[data-v]:checked")].map((i) => i.dataset.v), coiTo: [...ROOT.querySelectorAll("[data-c]:checked")].map((i) => i.dataset.c) } });
+    try { await soapi("?settings=1", { method: "PUT", body: { open: $("so-open").checked, mail: $("so-mail").checked, viewers: [...ROOT.querySelectorAll("[data-v]:checked")].map((i) => i.dataset.v), coiTo: [...ROOT.querySelectorAll("[data-c]:checked")].map((i) => i.dataset.c) } });
       SO = await soapi(""); toast("Saved."); signoffAllView(); } catch (x) { toast(x.message, true); b.disabled = false; } });
 }
 

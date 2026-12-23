@@ -95,7 +95,7 @@ ok("the president sees the director Complete, with the conflict flagged", /Compl
 ok("…the advisor isn't on the list", await p.locator(".row", { hasText: "Lee Legal" }).count() === 0);
 const ah = await p.locator(".card .row").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
 ok("the list is one line per director, about 42px", ah.every((h) => h <= 46), JSON.stringify(ah));
-ok("…and the settings fold away behind one line", /Testers only · sees everyone: Pat Exec · conflicts to: you, Lee Legal · Change/.test(await p.locator("details.fold summary").innerText()), await p.locator("details.fold summary").innerText());
+ok("…and the settings fold away behind one line", /Testers only · emails off · sees everyone: Pat Exec · conflicts to: you, Lee Legal · Change/.test(await p.locator("details.fold summary").innerText()), await p.locator("details.fold summary").innerText());
 ok("nothing scrolls sideways (everyone)", !(await sideways(p)));
 await p.screenshot({ path: `${D}signoff-all-phone.png`, fullPage: true });
 const [pop] = await Promise.all([p.waitForEvent("popup", { timeout: 8000 }).catch(() => null), p.locator(".row", { hasText: "Sam Director" }).locator("[data-pdf]").click()]);
