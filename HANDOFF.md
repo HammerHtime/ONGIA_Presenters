@@ -35,7 +35,7 @@ the PDF. Each Newsroom story links to its article (22 Dec).
   fires into THIS chat at 5:46 a.m. Toronto, so it has the repo, Microsoft 365 and Resend already. The fresh-session
   task (trig_01QLqqQfoQ89eHLNVK2HNWyj) stopped after 26 s on 23 Dec without sending and is off; the chief-of-staff
   one (trig_01V6FLBTcun57eUMUj96y7S5) is off. Never two on. 23 Dec's No. 7 was sent by hand at 6:57 a.m.
-  Andrew said "6:46" when asking for the move; it stays 5:46 unless he confirms.
+  Time confirmed by Andrew 23 Dec: 5:46 a.m. Toronto.
 - Andrew wants it fully automatic: no approvals. The desk sends it.
 
 ## Board addresses (22 Dec 2026)
