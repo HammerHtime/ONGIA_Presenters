@@ -14,14 +14,29 @@ _Last updated: 23 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-Nothing. Published 23 Dec 2026: Wix links saved and sent as one web address (`wix-link-fix`; the nightly sweep
-repairs the 11 stored ones), and the board review's "rated by N/M" count per director (`review-peer-counts`).
+- `claude/handoff-brief-move`: this note (the Morning Brief now fires into this chat at 5:46 a.m.).
+- `claude/app-name-hq`: the app is ONGIA HQ (icon, tab, header); the menu in four groups with headings (Events,
+  Reports & letters, Staffing & money, Board), Sign-off in Board. Phone bar: Events, The year, Letters, Admin, More.
+- `claude/director-signoff`: the directors' four onboarding documents on /board (Sign-off tab), typed signatures,
+  read-only records with the wording version, COI yearly, Everyone's status for the president and the "sees everyone"
+  list (Peglar to start), conflicts to the president and the "conflicts" list (pick the Legal Advisor), PDF per
+  director, CSV export, SharePoint copy without conflict details (Board/Director sign-offs/<name>). Testers only.
+- `claude/director-onboarding` (built on director-signoff, so merge it instead of that one): the details form (phone,
+  Bonvoy, agency, rank, bio; no headshots), new board-list rows ticked first year with a checklist of three, the New
+  directors card in Admin and a line on the home screen, new Microsoft accounts asking "Board member?", and the welcome
+  / weekly reminder / January renewal emails, built but switched OFF (sign-off settings) until Andrew approves wording.
+  The Microsoft pickup needs User.Read.All (application) granted in Entra; the HQ's app has only Sites.Selected,
+  Mail.Read and Mail.Send today.
 
 When Andrew says "publish", merge everything waiting in one go.
 
 ## Known
 
-- Nothing open. (The French "press Send again" check in `auditfixes` failed once on 20 Dec, during a run where files were
+- `auditfixes` "three rows, in date order" fails on main as well as the branches on 23 Dec: the welcome letter's date
+  moves with the holiday shutdown (24 Dec to 1 Jan). Date-dependent, not from the sign-off work; recheck after Jan 1.
+- `receiptmove` and `transfers` each failed once in the full run on 23 Dec and passed on their own, on main and on
+  the branch: flaky in a long run.
+- (The French "press Send again" check in `auditfixes` failed once on 20 Dec, during a run where files were
   set aside mid-test; it didn't come back in four runs since.)
 
 ## The Morning Brief (owned here from 22 Dec 2026)
@@ -49,7 +64,9 @@ the PDF. Each Newsroom story links to its article (22 Dec).
 
 ## Half-finished
 
-Nothing.
+- Onboarding emails: waiting on Andrew's yes to the wording (welcome, reminder, renewal; previews sent 23 Dec).
+- Offboarding (one tap: off the list, a note about returning material, a reminder to close the Microsoft account):
+  agreed, not built.
 
 ## Testing
 
