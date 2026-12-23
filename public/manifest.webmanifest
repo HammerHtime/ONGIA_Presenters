@@ -1,7 +1,7 @@
 {
-  "name": "ONGIA Briefing Room",
-  "short_name": "Briefing Room",
-  "description": "ONGIA Briefing Room: planning for training events: presenters, agreements, attendees, letters and the hotel.",
+  "name": "ONGIA HQ",
+  "short_name": "ONGIA HQ",
+  "description": "ONGIA HQ: events, reports, letters, money and the board, in one place.",
   "start_url": "/admin.html",
   "scope": "/",
   "display": "standalone",
