@@ -31,10 +31,11 @@ Jacqulyn Taylor (VP Operations) is this chat's job now. Its files live in the pr
 branch `claude/chief-of-staff-advisor-fyhzd1`, folder `chief-of-staff/morning-paper/` (never in this public repo: it
 summarises Andrew's inbox). `ROUTINE.md` there is the daily run; `email.cjs` builds the email; `template-ledger.html`
 the PDF. Each Newsroom story links to its article (22 Dec).
-- Switched over 22 Dec 2026: the scheduled task "The Morning Brief (ONGIA Events)" (trig_01QLqqQfoQ89eHLNVK2HNWyj)
-  starts a fresh session at 5:46 a.m. Toronto; the chief-of-staff chat's "The Morning Brief" (trig_01V6FLBTcun57eUMUj96y7S5)
-  is switched off. Never both on. The new task needs the Microsoft 365 and Buffer connectors added in its settings
-  (claude.ai/code/routines) for the inbox, calendar and OneDrive parts; without them the brief still goes, without those.
+- Since 23 Dec 2026 the scheduled task "The Morning Brief (ONGIA EVENTS · MAIN 5)" (trig_0149r3P3bkuchNCKLSwFNHUi)
+  fires into THIS chat at 5:46 a.m. Toronto, so it has the repo, Microsoft 365 and Resend already. The fresh-session
+  task (trig_01QLqqQfoQ89eHLNVK2HNWyj) stopped after 26 s on 23 Dec without sending and is off; the chief-of-staff
+  one (trig_01V6FLBTcun57eUMUj96y7S5) is off. Never two on. 23 Dec's No. 7 was sent by hand at 6:57 a.m.
+  Andrew said "6:46" when asking for the move; it stays 5:46 unless he confirms.
 - Andrew wants it fully automatic: no approvals. The desk sends it.
 
 ## Board addresses (22 Dec 2026)
