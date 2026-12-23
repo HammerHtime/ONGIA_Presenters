@@ -14,19 +14,10 @@ _Last updated: 23 Dec 2026_
 
 ## Waiting on Andrew's "publish" (on branches, not live)
 
-- `claude/handoff-brief-move`: this note (the Morning Brief now fires into this chat at 5:46 a.m.).
-- `claude/app-name-hq`: the app is ONGIA HQ (icon, tab, header); the menu in four groups with headings (Events,
-  Reports & letters, Staffing & money, Board), Sign-off in Board. Phone bar: Events, The year, Letters, Admin, More.
-- `claude/director-signoff`: the directors' four onboarding documents on /board (Sign-off tab), typed signatures,
-  read-only records with the wording version, COI yearly, Everyone's status for the president and the "sees everyone"
-  list (Peglar to start), conflicts to the president and the "conflicts" list (pick the Legal Advisor), PDF per
-  director, CSV export, SharePoint copy without conflict details (Board/Director sign-offs/<name>). Testers only.
-- `claude/director-onboarding` (built on director-signoff, so merge it instead of that one): the details form (phone,
-  Bonvoy, agency, rank, bio; no headshots), new board-list rows ticked first year with a checklist of three, the New
-  directors card in Admin and a line on the home screen, new Microsoft accounts asking "Board member?", and the welcome
-  / weekly reminder / January renewal emails, built but switched OFF (sign-off settings) until Andrew approves wording.
-  The Microsoft pickup needs User.Read.All (application) granted in Entra; the HQ's app has only Sites.Selected,
-  Mail.Read and Mail.Send today.
+Nothing. Published 23 Dec 2026 (#422, #423): the app is ONGIA HQ with the menu in four groups; the directors'
+sign-off on /board (testers only, emails off); new-director onboarding (details form, first-year tick, New directors
+card and home line, Microsoft pickup waiting on User.Read.All). The Morning Brief fires into this chat at 5:46 a.m.
+Checked live: the menu at 1440 and 390 on real data, /api/onboarding answering, /api/signoff refusing without sign-in.
 
 When Andrew says "publish", merge everything waiting in one go.
 
