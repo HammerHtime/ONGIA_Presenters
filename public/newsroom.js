@@ -44,6 +44,9 @@ const CSS = `
 .nrrow{display:flex;gap:10px;align-items:center;width:100%;padding:8px 12px;border:0;border-bottom:1px solid var(--sand);background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .nrrow:last-child{border-bottom:0}
 .nrrow.open{background:var(--gold-pale);box-shadow:inset 3px 0 0 var(--gold)}
+/* In Buffer (Andrew 24 Dec 2026, option B: "green band with filter"): a post in Buffer has a light green row with a green edge. */
+.nrrow.inbuf{background:var(--done-bg);box-shadow:inset 4px 0 0 var(--done)} .nrrow.inbuf.open{background:var(--gold-pale);box-shadow:inset 4px 0 0 var(--done)}
+.nrbufseg{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--sand)}
 .nrrow img{flex:0 0 40px;width:40px;height:50px;border-radius:4px;object-fit:cover;background:var(--sunk);border:1px solid var(--border)}
 .nrnoimg{flex:0 0 40px;height:50px;border-radius:4px;background:var(--sunk);border:1px dashed var(--border)}
 .nrrb{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
@@ -132,6 +135,8 @@ const CSS = `
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const day = (iso) => { try { return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" }); } catch { return iso; } };
+// In Buffer: a post (not a sample) that went to Buffer, as a draft or sent.
+const inBuf = (s) => s.kind !== "brief" && s.mode !== "sample" && (s.posted === "draft" || s.posted === "sent");
 const POSTED = { none: ["Not sent", "var(--muted)"], draft: ["Draft", "var(--wait)"], sent: ["Sent", "var(--done)"], deleted: ["Deleted", "var(--late)"] };
 const PROV = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"];
 
@@ -194,7 +199,7 @@ export async function newsroomScreen(ctx) {
           <select id="nr-dates" aria-label="Dates"><option value="">Any date</option>${[["7", "Last 7 days"], ["30", "Last 30 days"], ["365", "Last year"]].map(([v, l]) => `<option value="${v}"${S.dates === v ? " selected" : ""}>${l}</option>`).join("")}</select>
           <select id="nr-posted" aria-label="Posted"><option value="">Posted?</option>${[["sent", "Sent"], ["draft", "Draft"], ["none", "Not sent"], ["sample", "Samples"]].map(([v, l]) => `<option value="${v}"${S.posted === v ? " selected" : ""}>${l}</option>`).join("")}</select>
           <button type="button" class="mini" id="nr-xlsx">Excel</button></div>
-        <div class="nrrows" id="nr-rows"></div><div class="nrmore" id="nr-more"></div>
+        <div class="nrrows"><div class="nrbufseg" id="nr-bufseg" role="group" aria-label="In Buffer"></div><div id="nr-rows"></div></div><div class="nrmore" id="nr-more"></div>
       </section>
       <article class="nrpane" id="nr-pane" aria-label="Story"></article></div>`;
     const $ = (id) => document.getElementById(id);
@@ -204,8 +209,13 @@ export async function newsroomScreen(ctx) {
       const rest = search(all, S.q).filter((s) => (!S.type || s.type === S.type) && (!S.prov || s.province === S.prov) && (!S.agency || (s.keywords?.agency ?? []).includes(S.agency))
         && (!since || s.night >= since) && (!S.posted || (S.posted === "sample" ? s.mode === "sample" : s.posted === S.posted && s.mode !== "sample")));
       // The calendar's dots follow the other filters (pick Drugs and the dots are the nights with drug stories).
-      const perNight = {}; for (const s of rest) perNight[s.night] = (perNight[s.night] ?? 0) + 1;
-      list = S.day ? rest.filter((s) => s.night === S.day) : rest;
+      const dayRest = S.day ? rest.filter((s) => s.night === S.day) : rest;
+      const nBuf = dayRest.filter(inBuf).length;
+      $("nr-bufseg").innerHTML = `<button type="button" class="fchip${S.buf ? "" : " on"}" data-nrbuf="">All ${dayRest.length}</button><button type="button" class="fchip${S.buf ? " on" : ""}" data-nrbuf="1">In Buffer ${nBuf}</button>`;
+      $("nr-bufseg").querySelectorAll("[data-nrbuf]").forEach((b) => (b.onclick = () => { S.buf = !!b.dataset.nrbuf; S.shown = 40; filter(); }));
+      const shown = S.buf ? rest.filter(inBuf) : rest;
+      const perNight = {}; for (const s of shown) perNight[s.night] = (perNight[s.night] ?? 0) + 1;
+      list = S.day ? shown.filter((s) => s.night === S.day) : shown;
       $("nr-n").textContent = `${list.length} ${list.length === 1 ? "story" : "stories"}`;
       cal(perNight);
       draw();
@@ -239,8 +249,8 @@ export async function newsroomScreen(ctx) {
       }));
       if ($("nr-alld")) $("nr-alld").onclick = () => { S.day = ""; S.shown = 40; filter(); };
     }
-    const row = (s) => { const [tl, tc] = typeOf(s.type); const [pl, pc] = s.kind === "brief" ? ["Brief", "var(--muted)"] : s.mode === "sample" ? ["Post · sample", "var(--wait)"] : POSTED[s.posted] ?? POSTED.none;
-      return `<button type="button" class="nrrow${S.open === s.id ? " open" : ""}" data-nrid="${esc(s.id)}">
+    const row = (s) => { const [tl, tc] = typeOf(s.type); const [pl, pc] = s.kind === "brief" ? ["", "var(--muted)"] : s.mode === "sample" ? ["Post · sample", "var(--wait)"] : s.posted === "draft" ? ["In Buffer", "var(--done)"] : POSTED[s.posted] ?? POSTED.none;
+      return `<button type="button" class="nrrow${S.open === s.id ? " open" : ""}${inBuf(s) ? " inbuf" : ""}" data-nrid="${esc(s.id)}">
         ${s.image ? `<img loading="lazy" alt="" src="/api/newsimg?id=${encodeURIComponent(s.id)}">` : `<span class="nrnoimg" aria-hidden="true"></span>`}
         <span class="nrrb"><span class="nrmeta"><span class="d">${esc(day(s.night))}</span><span class="t" style="color:${tc}">${esc(tl)}</span><span class="c">${esc([s.city, s.province].filter(Boolean).join(", "))}</span><span class="p" style="color:${pc}">${pl}</span></span>
         <span class="nrhl nrclip">${esc(s.headline)}</span><span class="nrsm nrclip">${esc(s.summary)}</span>
@@ -285,6 +295,7 @@ export async function newsroomScreen(ctx) {
             // In Buffer as a draft for this platform (Andrew 1 Dec 2026): the tab goes green with a tick in its corner.
             return `<button type="button" role="tab" class="fchip${S.cap === k ? " on" : ""}${inBuf ? " inbuf" : ""}" data-nrcap="${k}" aria-selected="${S.cap === k}"${inBuf ? ` title="${l}: a draft in Buffer, ready to go" aria-label="${l}, in Buffer"` : ""}>${l}</button>`; }).join("")}<button type="button" class="mini copy" id="nr-copy">Copy</button></div>
           <div class="nrcap" id="nr-cap">${esc(s.captions[S.cap])}</div></div></div>`}
+        ${s.kind === "brief" && s.mode !== "sample" ? `<div class="nrline" id="nr-buf"><span class="grow"><b>Buffer</b> · not a post yet</span><button type="button" class="mini gold" id="nr-promote">Make it a post</button></div>` : ""}
         ${s.kind === "post" && s.mode !== "sample" ? `<div class="nrline" id="nr-buf"><span class="grow"><b>Buffer</b> · ${s.buffer?.status === "draft" ? `drafts on ${esc((s.buffer.posts ?? []).map((p) => caps[p.service] ?? p.service).join(", "))}${s.buffer.ideaId ? ", your comment as an Idea" : ""}` : "not sent yet"}${s.buffer?.failed?.length ? `<span class="st" style="color:var(--late);display:block">${esc(s.buffer.failed.join(" · "))}</span>` : ""}</span><button type="button" class="mini${s.buffer?.status === "draft" ? "" : " gold"}" id="nr-tobuffer">${s.buffer?.status === "draft" ? "Send again" : "Send to Buffer"}</button></div>` : ""}
         ${s.andrewComment ? `<div><div class="nrtabs"><span class="nrlab">Your comment for LinkedIn</span><button type="button" class="mini copy" id="nr-copyc">Copy</button></div><div class="nrcap">${esc(s.andrewComment)}</div></div>` : ""}
         <div><div class="nrlab">Fact check · ${s.facts.length} statements</div>${s.facts.map((f) => `<div class="nrfc"><b class="nrv-${esc(f.verdict)}">${fv[f.verdict] ?? "?"}</b><span>${esc(f.verdict === "corrected" && f.corrected ? f.corrected : f.statement)} · <a href="${esc(f.sourceUrl)}" target="_blank" rel="noopener">${esc(f.sourceName || "source")}</a></span></div>`).join("")}</div>
@@ -299,6 +310,21 @@ export async function newsroomScreen(ctx) {
       const cp = $("nr-copy"); if (cp) cp.onclick = () => copy(s.captions[S.cap]);
       const cc = $("nr-copyc"); if (cc) cc.onclick = () => copy(s.andrewComment);
       // Into Buffer as drafts on Instagram, LinkedIn and X (the nightly run does this on its own; this is the retry).
+      // "Make it a post" (Andrew 24 Dec 2026): Claude writes the three captions and the image from this story's checked
+      // facts, the desk's guards check them, and it goes to Buffer as drafts. About 3 cents a story; nothing is published.
+      const pm = $("nr-promote");
+      if (pm) pm.onclick = async () => {
+        if (!confirm("Make this story a post? Claude writes the Instagram, LinkedIn and X wording and the image (about 3 cents), and it goes to Buffer as drafts. Nothing is published.")) return;
+        pm.disabled = true; pm.textContent = "Writing… about a minute";
+        try {
+          const r = await api(`/newsroom?story=${encodeURIComponent(s.id)}&promote=1`, { method: "POST" });
+          const e = all.find((x) => x.id === s.id);
+          if (e && r.story) { e.kind = "post"; e.image = true; e.posted = r.story.buffer?.status ?? "none"; e.figures = (r.story.image?.figures ?? []).map((f) => f.value); }
+          toast(r.ok ? "It's a post now, and in Buffer as drafts on Instagram, LinkedIn and X." : `Made into a post, but Buffer didn't take it all: ${(r.failed ?? []).join(" · ") || r.skipped || "try Send to Buffer"}`);
+          filter();
+        } catch (x) { toast(x.status === 422 ? "The checks stopped it; nothing went to Buffer. Try another story." : x.message); }
+        openStory(s.id, true);
+      };
       const tb = $("nr-tobuffer");
       if (tb) tb.onclick = async () => {
         const again = s.buffer?.status === "draft";

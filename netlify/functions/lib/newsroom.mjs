@@ -410,3 +410,67 @@ export async function finishNight(queueId, body = {}, now = new Date()) {
   }
   return { night };
 }
+
+/* ---------- a brief made into a post, on request ---------- */
+/**
+ * "Make it a post" (Andrew 24 Dec 2026: "in the event I want a different one posted … get Claude to then create the
+ * post, and then shoot it over to Buffer"; he chose the instant button). One brief becomes a post: Claude writes the
+ * three captions and the image card from the story's own checked facts, the same guards as the nightly posts apply, the
+ * image is drawn, and the caller sends it to Buffer as drafts. A small call a person waits on, so it uses the desk's
+ * API key (Sonnet; about 2 to 3 cents a story). Nothing is published: Buffer holds drafts.
+ */
+const POST_SYSTEM = `You turn one news story already written up by ONGIA into a social post. ONGIA is Canada's non-profit for training on street gangs, youth violence, organized crime and human trafficking; its audience is police, corrections, educators, social workers, parents and youth.
+Use only the facts given. Every number or year in a caption or on the image must appear in a confirmed fact. Never name a victim, a minor, an accused youth or any accused person. Name the agency. ONGIA's term is "criminals for hire" (not "murder-for-hire").
+- commentary: ONGIA's view in one paragraph: the pattern behind the story and why it matters to frontline professionals.
+- captions.linkedin: the summary with ONGIA's view woven in, the source link at the end of the story text, then hashtags; 120 to 220 words.
+- captions.instagram: 70 to 130 words, ends with "Link in bio", then hashtags.
+- captions.x: one short line, the source link, one or two hashtags; 250 characters or fewer in all.
+- hashtags: city and province, two or three topic tags, #ONGIA.
+- image: kicker like "SEIZURE · HALIFAX, NS"; headline under 90 characters, no names; line: one short sentence; figures: up to three { value, label } taken from the facts (none if there are no figures); source: the agency's release name.
+Plain Canadian English. No em dashes, no hype, no "not just X but Y". Return only the JSON.`;
+const POST_SCHEMA = { type: "object", additionalProperties: false, required: ["commentary", "captions", "hashtags", "image"], properties: {
+  commentary: { type: "string" },
+  captions: { type: "object", additionalProperties: false, required: ["linkedin", "instagram", "x"], properties: { linkedin: { type: "string" }, instagram: { type: "string" }, x: { type: "string" } } },
+  hashtags: { type: "array", items: { type: "string" } },
+  image: { type: "object", additionalProperties: false, required: ["kicker", "headline", "line", "figures", "source"], properties: {
+    kicker: { type: "string" }, headline: { type: "string" }, line: { type: "string" }, source: { type: "string" },
+    figures: { type: "array", items: { type: "object", additionalProperties: false, required: ["value", "label"], properties: { value: { type: "string" }, label: { type: "string" } } } } } } } };
+
+export async function promoteToPost(id, { client = null, by = "the desk" } = {}) {
+  const s = await getStory(id);
+  if (!s) return { error: "No such story." };
+  if (s.kind === "post") return { already: true, story: s };
+  if (s.mode === "sample") return { error: "A sample story isn't made into a post." };
+  const facts = (s.facts ?? []).filter((f) => f.verdict !== "removed");
+  if (facts.filter((f) => f.verdict === "confirmed" || f.verdict === "corrected").length < 2) return { error: "This story has too few checked facts to make a post safely. Pick another." };
+  let api = client;
+  if (!api) {
+    const { anthropicKey } = await import("./contract.mjs");
+    if (!anthropicKey()) return { error: "The desk has no Anthropic API key, so Claude can't write the post." };
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    api = new Anthropic({ apiKey: anthropicKey() });
+  }
+  const input = { headline: s.headline, summary: s.summary, type: typeOf(s.type).label, city: s.city, province: s.province,
+    source: s.source, facts: facts.map((f) => ({ statement: f.corrected || f.statement, kind: f.kind, sourceName: f.sourceName })), keywords: s.keywords };
+  const message = await api.messages.create({ model: "claude-sonnet-5-5", max_tokens: 4000, output_config: { format: { type: "json_schema", schema: POST_SCHEMA } },
+    system: POST_SYSTEM, messages: [{ role: "user", content: `The story:\n${JSON.stringify(input)}` }] });
+  if (message.stop_reason === "refusal") return { error: "Claude declined to write this post." };
+  let out;
+  try { out = JSON.parse(message.content.filter((b) => b.type === "text").map((b) => b.text).join("")); } catch { return { error: "Claude's answer could not be read. Try again." }; }
+  const p = { ...s, kind: "post", commentary: clean(out.commentary, 3000),
+    captions: { linkedin: clean(out.captions?.linkedin), instagram: clean(out.captions?.instagram, 2500), x: fitX(clean(out.captions?.x, 1200)) },
+    image: { kicker: clean(out.image?.kicker, 80), headline: clean(out.image?.headline, 140), line: clean(out.image?.line, 140), view: "", source: clean(out.image?.source, 120),
+      figures: (out.image?.figures ?? []).slice(0, 3).map((f) => ({ value: clean(f?.value, 24), label: clean(f?.label, 50) })).filter((f) => f.value),
+      date: longDate(/^\d{4}-\d{2}-\d{2}/.test(String(s.source?.published ?? "")) ? String(s.source.published).slice(0, 10) : s.night) },
+    hashtags: list(out.hashtags, 12, 40), andrewComment: "", promoted: { at: new Date().toISOString(), by } };
+  const { texts, labels } = textsOf(p);
+  const why = [...refusals({ texts, labels, names: [], facts: p.facts, sourceNames: sourceNamesOf(p), sourceUrl: p.source.url, required: requiredOf(p) }, { governmentDomains: FILE_SOURCES.governmentDomains, officialDomains: [] })];
+  if (why.length) return { refused: why };
+  const png = await renderPost({ type: p.type, kicker: p.image.kicker, headline: p.image.headline, line: p.image.line, figures: p.image.figures, source: p.image.source || p.source.name, date: p.image.date });
+  await putImage(p.id, png);
+  p.imageKey = p.id;
+  p.buffer = { status: "none" };
+  await putStory(p);
+  await saveToIndex([p]);
+  return { story: p, usage: message.usage ?? null };
+}

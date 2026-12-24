@@ -52,7 +52,8 @@ for (const [w, h, tag] of [[1440, 1000, "wide"], [390, 844, "phone"]]) {
   ok(`${tag}: no Run button (the writing runs on the Claude plan)`, (await p.locator("#nr-run").count()) === 0);
   const row = p.locator(".nrrow", { hasText: "3D-printed" });
   ok(`${tag}: the post's tile: date, type, city, Post · sample, headline`, /Guns & gangs/.test(await row.innerText()) && /Brampton, ON/.test(await row.innerText()) && /Post · sample/.test(await row.innerText()));
-  ok(`${tag}: the brief's tile says Brief`, /Brief/.test(await p.locator(".nrrow", { hasText: "Winnipeg" }).innerText()));
+  ok(`${tag}: a brief's tile has no label on the right (only Buffer posts stand out)`, !/Brief/.test(await p.locator(".nrrow", { hasText: "Winnipeg" }).innerText()) && (await p.locator(".nrrow", { hasText: "Winnipeg" }).locator(".nrmeta .p").innerText()).trim() === "");
+  ok(`${tag}: an All / In Buffer filter sits above the list, samples never counted as in Buffer`, /^All \d+$/.test((await p.locator("[data-nrbuf='']").innerText()).trim()) && (await p.locator("[data-nrbuf='1']").innerText()).trim() === "In Buffer 0");
   ok(`${tag}: a tile is tight (${tag === "phone" ? "two lines, under 64px" : "inbox tile, under 100px"})`, (await row.boundingBox()).height < (tag === "phone" ? 64 : 100), String((await row.boundingBox()).height));
   ok(`${tag}: the filters sit on one row`, await p.evaluate(() => new Set([...document.querySelectorAll(".nrfilt > *")].map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))).size === 1));
   ok(`${tag}: the tab names fit on one line`, await p.evaluate(() => [...document.querySelectorAll(".nrseg button")].every((b) => b.getBoundingClientRect().height < 40)));
