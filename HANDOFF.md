@@ -18,6 +18,11 @@ Nothing. Published 23 Dec 2026 (#422, #423): the app is ONGIA HQ with the menu i
 sign-off on /board (testers only, emails off); new-director onboarding (details form, first-year tick, New directors
 card and home line, Microsoft pickup waiting on User.Read.All). The Morning Brief fires into this chat at 5:46 a.m.
 Checked live: the menu at 1440 and 390 on real data, /api/onboarding answering, /api/signoff refusing without sign-in.
+Published 24 Dec 2026: the Newsroom's green band for Buffer posts, an All / In Buffer filter, and "Make it a post" on a
+brief (Sonnet via the desk key, about 3 cents, the nightly guards, then Buffer drafts; not yet run for real). New app
+icons from ElevenLabs, chosen by Andrew: ONGIA HQ (glass tile, gold ONGIA over gold HQ, leaf in the Q) and his own
+ONGIA Expenses design. They are served as hq-icon-* and expenses2-icon-* (new names, so phones drop the cached old
+ones); the old app-icon-* and expenses-icon-* files stay for the tests. Andrew re-added both on his iPhone: working.
 
 When Andrew says "publish", merge everything waiting in one go.
 
