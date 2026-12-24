@@ -67,7 +67,8 @@
   .signin{max-width:400px;margin:40px auto 0;text-align:center} .signin p{color:var(--ink-mid)}
   .back{display:inline-block;margin:2px 0 6px;color:var(--navy);font-weight:600;text-decoration:none;font-size:14px}
   .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--border);display:flex;justify-content:space-around;padding:6px max(0px,calc((100vw - 560px) / 2)) calc(6px + env(safe-area-inset-bottom,0px))}
-  .tabs a{font-size:13px;color:var(--muted);padding:8px 10px;min-height:44px;display:flex;align-items:center;gap:5px;text-decoration:none}
+  .tabs a{font-size:13px;color:var(--muted);padding:8px 6px;min-height:44px;display:flex;align-items:center;gap:4px;text-decoration:none;white-space:nowrap}
+  .tabs{flex-wrap:nowrap}
   .tabs a.on{color:var(--navy);font-weight:700}
   .tabs .n{background:var(--late);color:#fff;border-radius:999px;font-size:10.5px;padding:1px 6px;font-weight:700}
   body:has(.tabs){padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
@@ -415,7 +416,8 @@ function tabsHtml(C, on) {
   return `<nav class="tabs" aria-label="Review">${t.map(([k, l, h]) => `<a href="${h}" class="${k === on ? "on" : ""}"${k === on ? ' aria-current="page"' : ""}>${l}${k === "todo" && st.todo.length ? ` <span class="n">${st.todo.length}</span>` : ""}${k === "signoff" && soDue() ? ` <span class="n">${soDue()}</span>` : ""}</a>`).join("")}</nav>`;
 }
 function cycleHead(C) {
-  const phaseLine = C.rolling ? (C.closedAt ? `closed ${fmt(C.closedAt)}` : `open${C.selfBy ? ` · self-reviews by ${fmt(C.selfBy)}` : ""}`) : C.phase === "scheduled" ? `starts ${fmt(C.selfOpens)}` : C.phase === "self" ? `self-review week · to ${fmt(C.peerOpens)}` : C.phase === "peer" ? `peer round · closes ${fmt(C.closes)}` : "closed";
+  // The two deadlines (Andrew 24 Dec 2026): self-reviews lock after the first, the review closes after the second.
+  const phaseLine = C.rolling ? (C.phase === "closed" ? `closed ${fmt(C.closedAt || C.peerBy)}` : `open${C.selfBy ? ` · self-reviews ${C.selfClosed ? "closed" : "by"} ${fmt(C.selfBy)}` : ""}${C.peerBy ? ` · peer reviews by ${fmt(C.peerBy)}` : ""}`) : C.phase === "scheduled" ? `starts ${fmt(C.selfOpens)}` : C.phase === "self" ? `self-review week · to ${fmt(C.peerOpens)}` : C.phase === "peer" ? `peer round · closes ${fmt(C.closes)}` : "closed";
   let html = `${back()}<div class="card"><div class="sum"><span><b>${C.sample ? "Sample review" : `${C.year} review`}</b> · ${esc(phaseLine)}${C.committee.length ? ` · committee: ${esc(C.committee.join(", "))}` : ""}</span></div></div>`;
   if (C.sample) html = `<div class="testbar">A sample: every name and answer here is made up.</div>${html}`;
   else if (C.test) html = `<div class="testbar">A test review: it never counts as anyone's review.</div>${html}`;
@@ -427,14 +429,19 @@ function cycleView(C) {
   if (M) {
     const s = M.self, st = reviewState(C);
     html += `<p class="cap">My review</p><div class="card">
-      <div class="row"><span class="n"><b>${C.rolling ? "Your review" : "Your self-review"}</b>${C.rolling && !s?.sentAt ? ` <small>${M.presStep ? "3 parts" : "2 parts"}</small>` : ""}</span><span class="st ${s?.sentAt ? "ok" : C.phase === "scheduled" || C.phase === "closed" ? "mu" : "wt"}">${s?.sentAt ? `Sent ✓ ${fmt(s.sentAt)}` : s ? "Draft, not sent" : "Not started"}</span>
-        ${C.phase === "scheduled" ? "<span></span>" : `<a class="mini ${s?.sentAt ? "" : "gold"}" href="#/c/${C.id}/self">${s?.sentAt ? "See it" : s ? "Finish" : "Start"}</a>`}</div>
-      <div class="row"><span class="n"><b>To review</b></span><span class="st ${st.todo.length ? "wt" : "mu"}">${st.todo.length ? `${st.todo.length} ready` : C.phase === "closed" ? "Closed" : !st.mineIn && C.rolling ? "After your self-review" : st.waiting.length ? "None ready yet" : "All done"}</span><a class="mini${st.todo.length ? " gold" : ""}" href="#/c/${C.id}/todo">Open</a></div>
+      <div class="row"><span class="n"><b>${C.rolling ? "Your review" : "Your self-review"}</b>${C.rolling && !s?.sentAt ? ` <small>${M.presStep ? "3 parts" : "2 parts"}</small>` : ""}</span><span class="st ${s?.sentAt ? "ok" : C.selfClosed ? "late" : C.phase === "scheduled" || C.phase === "closed" ? "mu" : "wt"}">${s?.sentAt ? `Sent ✓ ${fmt(s.sentAt)}` : C.selfClosed ? `Closed ${fmt(C.selfBy)}, not sent` : s ? "Draft, not sent" : "Not started"}</span>
+        ${C.phase === "scheduled" || (C.selfClosed && !s?.sentAt) ? "<span></span>" : `<a class="mini ${s?.sentAt ? "" : "gold"}" href="#/c/${C.id}/self">${s?.sentAt ? "See it" : s ? "Finish" : "Start"}</a>`}</div>
+      <div class="row"><span class="n"><b>To review</b></span><span class="st ${st.todo.length ? "wt" : "mu"}">${st.todo.length ? `${st.todo.length} ready` : C.phase === "closed" ? "Closed" : !st.mineIn && C.selfClosed ? "Closed: no self-review" : !st.mineIn && C.rolling ? "After your self-review" : st.waiting.length ? "None ready yet" : "All done"}</span><a class="mini${st.todo.length ? " gold" : ""}" href="#/c/${C.id}/todo">Open</a></div>
       ${M.released ? `<div class="row"><span class="n"><b>Your report</b></span><span class="st ok">Released</span><a class="mini gold" href="#/c/${C.id}/report/${M.released}">Read it</a></div>` : ""}
     </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the executive questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
   } else if (C.progress) html += progressHtml(C);
   // Reopen (Andrew 24 Dec 2026): closing keeps every answer, so a review closed too soon can be opened again.
-  if (C.roles.manage && C.rolling && C.phase === "closed" && !C.sample) html += `<details class="fold" open><summary><b>Reopen the review</b> · closed ${esc(fmt(C.closedAt))}</summary><div class="in"><p class="hint" style="margin-top:0">Every answer is kept. Reopening lets directors finish their self-reviews and review their colleagues again. Nobody is emailed. Close it again when everyone has had their chance.</p><button class="mini gold" id="reopen" type="button">Reopen it</button></div></details>`;
+  const datesHtml = `<div class="grid2"><div><label class="f" for="dl-self">Self-reviews close <small>(11:59 p.m.)</small></label><input type="date" id="dl-self" value="${esc(C.selfBy || "")}"></div>
+      <div><label class="f" for="dl-peer">Peer reviews close <small>(11:59 p.m.)</small></label><input type="date" id="dl-peer" value="${esc(C.peerBy || "")}"></div></div>`;
+  // Reopen (Andrew 24 Dec 2026): closing keeps every answer, so a review closed too soon can be opened again, with new dates.
+  if (C.roles.manage && C.rolling && C.phase === "closed" && !C.sample) html += `<details class="fold" open><summary><b>Reopen the review</b> · closed ${esc(fmt(C.closedAt || C.peerBy))}</summary><div class="in"><p class="hint" style="margin-top:0">Every answer is kept. Pick the deadlines: after the first, nobody can send a self-review; after the second, the review closes by itself. Nobody is emailed.</p>${datesHtml}<div class="foot" style="padding:10px 0 0;border:0"><button class="mini gold" id="reopen" type="button">Reopen it</button></div></div></details>`;
+  // The deadlines of an open review, changed here (nobody is emailed).
+  if (C.roles.manage && C.rolling && C.phase === "open" && !C.sample) html += `<details class="fold"><summary><b>Deadlines</b> · ${C.selfBy ? `self-reviews ${esc(fmt(C.selfBy))}` : "no self-review date"} · ${C.peerBy ? `peer reviews ${esc(fmt(C.peerBy))}` : "no peer-review date"} · Change</summary><div class="in"><p class="hint" style="margin-top:0">At 11:59 p.m. on the first date, self-reviews lock: anyone who hasn't sent theirs can't. At 11:59 p.m. on the second, the review closes for everyone.</p>${datesHtml}<div class="foot" style="padding:10px 0 0;border:0"><button class="mini gold" id="dlsave" type="button">Save the deadlines</button></div></div></details>`;
   if (C.roles.manage && C.rolling && C.phase === "open") html += `<details class="fold"><summary><b>Close the review</b> · when everyone has had their chance</summary><div class="in"><p class="hint">Closing stops any more answers. The committee can then read each director's report and the results.</p><button class="mini gold" id="close" type="button">Close it</button></div></details>`;
   // The president or the VP changes the committee of a running review (Andrew, 15 Dec 2026). Nobody is emailed.
   if (C.roles.manage && C.committeeEmails && !C.sample) html += `<details class="fold"><summary><b>Review committee</b> · ${C.committee.length} · ${C.committeeReadsSelf ? "Change" : "Confirm"}</summary><div class="in">
@@ -452,7 +459,9 @@ function cycleView(C) {
     try { const r = await api(`?cycle=${C.id}&committee=1`, { method: "PUT", body: { committee: picked } }); HOME = null; toast(`Committee: ${r.committee.join(", ")}.`); show(); }
     catch (x) { toast(x.message, true); e.target.disabled = false; }
   });
-  $("reopen")?.addEventListener("click", async (e) => { if (!confirm("Reopen the review? Directors can send self-reviews and review colleagues again.")) return; e.target.disabled = true; try { await api(`?cycle=${C.id}&reopen=1`, { method: "POST" }); HOME = null; toast("Reopened. Directors can review again."); show(); } catch (x) { toast(x.message, true); e.target.disabled = false; } });
+  const dates = () => ({ selfBy: $("dl-self")?.value ?? "", peerBy: $("dl-peer")?.value ?? "" });
+  $("dlsave")?.addEventListener("click", async (e) => { e.target.disabled = true; try { await api(`?cycle=${C.id}&dates=1`, { method: "PUT", body: dates() }); HOME = null; toast("Deadlines saved."); show(); } catch (x) { toast(x.message, true); e.target.disabled = false; } });
+  $("reopen")?.addEventListener("click", async (e) => { if (!confirm("Reopen the review with these deadlines?")) return; e.target.disabled = true; try { await api(`?cycle=${C.id}&reopen=1`, { method: "POST", body: dates() }); HOME = null; toast("Reopened. Directors can review again."); show(); } catch (x) { toast(x.message, true); e.target.disabled = false; } });
   $("close")?.addEventListener("click", async () => { if (!confirm("Close the review? Nobody can send any more answers: no more self-reviews and no more reviews of colleagues. The reports are made. (You can reopen it.)")) return; try { await api(`?cycle=${C.id}&close=1`, { method: "POST" }); HOME = null; toast("Closed. The reports are ready for the committee."); show(); } catch (x) { toast(x.message, true); } });
   $("del")?.addEventListener("click", async () => { if (!confirm("Delete this review and every answer in it? This can't be undone.")) return; try { await api(`?cycle=${C.id}`, { method: "DELETE" }); HOME = null; location.hash = "#/"; toast("Deleted."); } catch (x) { toast(x.message, true); } });
 }
@@ -797,8 +806,8 @@ function newCycleView() {
     return `<div class="pick"><span class="n">${n}${what ? ` <small>${esc(what)}</small>` : ""}</span><span class="c"><input type="checkbox" data-cm="${e}"${lc(m.email) === R.president ? " checked" : ""} aria-label="${n}: on the committee"></span></div>`; };
   ROOT.innerHTML = `${back()}<h1>Start a review</h1>${H.open ? "" : `<div class="testbar">Testing: only the testers can be in it, and it's marked as a test.</div>`}
     <div class="card" style="padding:4px 16px 14px"><div class="grid2"><div><label class="f" for="yr">Year</label><input type="text" id="yr" value="${y}"></div><div></div>
-      <div><label class="f" for="d1">Self-reviews by <small>(optional)</small></label><input type="date" id="d1" value=""></div><div></div></div>
-      <p class="hint" style="margin:6px 0 0">No other dates. Each director can be reviewed as soon as their self-review is in, and their colleagues are emailed then. The review stays open until you close it.</p>
+      <div><label class="f" for="d1">Self-reviews close <small>(11:59 p.m.)</small></label><input type="date" id="d1" value=""></div><div><label class="f" for="d2">Peer reviews close <small>(11:59 p.m.)</small></label><input type="date" id="d2" value=""></div></div>
+      <p class="hint" style="margin:6px 0 0">After the first date nobody can send a self-review; after the second the review closes by itself. Each director can be reviewed as soon as their self-review is in, and their colleagues are emailed then. Leave a date empty and that part stays open until you close it.</p>
       <p class="cap">In the review · ${inIt.length}</p>
       ${inIt.length ? "" : (H.open ? `<div class="say mu">Nobody has <b>Annual 360 review?</b> ticked yet. Tick it for each director on Admin › Board members in the Briefing Room.</div>` : `<div class="say mu">No testers yet. Add them under Who can see it.</div>`)}
       <div class="pick two head" aria-hidden="true"><span></span><span>Committee</span></div>
@@ -807,7 +816,7 @@ function newCycleView() {
       <p class="hint">Who's in it, the President, and first-year directors come from each person's profile on Admin › Board members. The committee runs this review, reads every report and holds the one-on-ones; anyone can be on it except the president. The opening email goes to everyone in the review as soon as you start.</p>
       <div class="foot" style="padding:12px 0 0;border:0"><button class="btn gold" id="go" type="button"${inIt.length < 2 ? " disabled" : ""}>Start it and email the directors</button></div></div>`;
   $("go").onclick = async () => {
-    const body = { year: $("yr").value, rolling: true, selfBy: $("d1").value, committee: [...ROOT.querySelectorAll("[data-cm]")].filter((x) => x.checked).map((x) => x.dataset.cm) };
+    const body = { year: $("yr").value, rolling: true, selfBy: $("d1").value, peerBy: $("d2").value, committee: [...ROOT.querySelectorAll("[data-cm]")].filter((x) => x.checked).map((x) => x.dataset.cm) };
     // Andrew, 30 Nov 2026: "I need to know the names that it's going to go out to." Exactly who gets the email.
     if (!confirm(`Start the ${body.year} review and email these ${inIt.length}:\n\n${inIt.map((m) => `• ${m.name || m.email} (${m.email})`).join("\n")}\n\nNobody else gets anything.`)) return;
     $("go").disabled = true;

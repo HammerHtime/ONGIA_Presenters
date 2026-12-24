@@ -53,8 +53,8 @@ export function openMessage(c, d) {
   // A review with no dates (Andrew, 29 Nov 2026): self-review first; each colleague opens for review as their self-review comes in.
   if (c.rolling) return message(c, d, `Board review ${c.year}: your self-review`, "Your self-review is open", [
     `The ${c.year} board review has started. Every director, the president included, gets honest feedback from colleagues and sets a few commitments for ${Number(c.year) + 1}. The aim is to help each of us do better.`,
-    `Start with your review. It has three parts, sent together: your self-review (what you delivered, what you did toward the ${c.year} goals, and what you'll take on in ${Number(c.year) + 1}), a few ratings of the executive team, and a few on the president's leadership. It takes about 20 minutes.${c.selfBy ? ` Please send it by <b>${esc(day(c.selfBy))}</b>.` : ""}`,
-    peers ? `Once you've sent yours, you can review each colleague whose review is in. You'll get an email each time a colleague is ready. Each one is ${RATINGS(c)} quick ratings, about 2 minutes, so you can do a few whenever you have time.`
+    `Start with your review. It has three parts, sent together: your self-review (what you delivered, what you did toward the ${c.year} goals, and what you'll take on in ${Number(c.year) + 1}), a few ratings of the executive team, and a few on the president's leadership. It takes about 20 minutes.${c.selfBy ? ` Please send it by <b>${esc(day(c.selfBy))}</b>: self-reviews close at 11:59 p.m. that day, and one not sent by then can't be sent.` : ""}`,
+    peers ? `Once you've sent yours, you can review each colleague whose review is in. You'll get an email each time a colleague is ready. Each one is ${RATINGS(c)} quick ratings, about 2 minutes, so you can do a few whenever you have time.${c.peerBy ? ` Peer reviews close at 11:59 p.m. on <b>${esc(day(c.peerBy))}</b>.` : ""}`
       : "This is your first year on the board, so this time you won't rate colleagues and they won't rate you. Once your self-review is in, you'll also do the executive team review.",
     peers ? ANON : "",
     testNote(c),
@@ -90,6 +90,7 @@ export function readyMessage(c, to, d, toSent) {
   return message(c, to, `Board review ${c.year}: ${n} is ready for your review`, `${n} is ready for your review`, [
     toSent ? `${esc(d.name)} has sent their self-review, so you can review ${esc(n)} now. It's ${qs} quick ratings and takes about 2 minutes.`
       : `${esc(d.name)} has sent their self-review. Send your own first, and then you can review ${esc(n)}: ${qs} quick ratings, about 2 minutes.`,
+    c.rolling && c.peerBy ? `Peer reviews close at 11:59 p.m. on <b>${esc(day(c.peerBy))}</b>; after that the review is closed.` : "",
     ANON,
     testNote(c),
   ], toSent ? `Review ${n}` : "Start my self-review");
@@ -130,7 +131,8 @@ export async function stillToDo(c, d, today = todayIso()) {
 export async function reminderMessage(c, d, left, today = todayIso()) {
   if (c.rolling) {
     const list = left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0];
-    const by = !c.selfBy || !left.includes("your self-review") ? "" : ` Please send your self-review by <b>${esc(day(c.selfBy))}</b>.`;
+    const by = (c.selfBy && left.includes("your self-review") ? ` Self-reviews close at 11:59 p.m. on <b>${esc(day(c.selfBy))}</b>.` : "")
+      + (c.peerBy ? ` Peer reviews close at 11:59 p.m. on <b>${esc(day(c.peerBy))}</b>.` : "");
     return message(c, d, "Reminder: board review", "A few minutes left to do", [`Still to do: ${esc(list)}.${by} Thank you.`], "Finish my review");
   }
   const closes = phaseOf(c, today) === "self" ? dayBefore(c.peerOpens) : c.closes;
