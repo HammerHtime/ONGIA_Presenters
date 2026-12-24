@@ -2,7 +2,7 @@ import { json, fail, requireAdmin, adminWho, text } from "./lib/http.mjs";
 import { getMeta, putMeta } from "./lib/store.mjs";
 import { siteOrigin } from "./lib/site.mjs";
 import { xlsx } from "./lib/xlsx.mjs";
-import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples, queueBrief, submitStory, finishNight } from "./lib/newsroom.mjs";
+import { settings, saveSettings, sourcesFrom, getIndex, getStory, putStory, saveToIndex, getNight, listNights, indexEntry, clearSamples, recheckSamples, queueBrief, submitStory, finishNight, promoteToPost } from "./lib/newsroom.mjs";
 import { typeOf } from "./lib/newsimage.mjs";
 import { sendToBuffer } from "./lib/newsbuffer.mjs";
 
@@ -46,6 +46,14 @@ export default async (req) => {
     return json({ settings: set, sources: sourcesFrom(set), nights: nights.filter(Boolean), running: await running(), samples: (await getIndex()).filter((s) => s.mode === "sample").length });
   }
 
+  // "Make it a post" (Andrew 24 Dec 2026): a brief made into a post by Claude, checked by the guards, then into Buffer as drafts.
+  if (req.method === "POST" && q.get("story") && q.get("promote")) {
+    const r = await promoteToPost(q.get("story"), { by });
+    if (r.error) return fail(r.error);
+    if (r.refused) return json({ refused: r.refused }, 422);
+    const b = r.already && r.story.buffer?.status === "draft" ? { ok: true, skipped: "already in Buffer as drafts", story: r.story } : await sendToBuffer(r.story.id, { by });
+    return json({ ok: !!b.ok, story: b.story ?? r.story, failed: b.failed ?? [], skipped: b.skipped ?? null }, b.ok ? 200 : 207);
+  }
   // Send to Buffer by hand (a retry, or a post from before this ran): the same three drafts and the Idea.
   if (req.method === "POST" && q.get("story") && q.get("tobuffer")) {
     const r = await sendToBuffer(q.get("story"), { again: q.get("again") === "1", by });

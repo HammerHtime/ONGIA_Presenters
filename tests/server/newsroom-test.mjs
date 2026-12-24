@@ -258,5 +258,35 @@ console.log("— the night's posts recorded as Buffer drafts (Andrew 1 Dec 2026)
   ok("with no drafts named, nothing changes", r.status === 400);
   ok("a story that isn't there is refused", (await call("?story=nope&buffer=1", { method: "PUT", body: JSON.stringify({ posts: [{ service: "x", postId: "1" }] }) })).status === 404);
 }
+
+console.log("— a brief made into a post (Andrew 24 Dec 2026: Make it a post)");
+{
+  const brief = { id: "20261224-promote01", kind: "brief", night: "2026-12-24", mode: "live", type: "guns", city: "Calgary", province: "AB",
+    headline: "Calgary police seize seven firearms from a home in the city's northeast", summary: "Calgary Police Service officers seized seven firearms and charged one man after a search.",
+    source: { name: "Calgary Police Service", url: "https://newsroom.calgary.ca/firearms-seized", official: true, published: "2026-12-23" },
+    facts: [{ id: "f1", statement: "Calgary Police Service officers seized seven firearms and charged one man.", kind: "number", sourceName: "Calgary Police Service", sourceUrl: "https://newsroom.calgary.ca/firearms-seized", verdict: "confirmed" },
+      { id: "f2", statement: "The search was in the city's northeast.", kind: "place", sourceName: "Calgary Police Service", sourceUrl: "https://newsroom.calgary.ca/firearms-seized", verdict: "confirmed" }],
+    keywords: { where: ["Calgary"], agency: ["Calgary Police Service"], crime: ["firearms"], specifics: [], outcome: [], people: [] }, thread: [], buffer: { status: "none" } };
+  await N.putStory(brief); await N.saveToIndex([brief]);
+  let asked = null;
+  const reply = (o) => ({ messages: { create: async (m) => { asked = m; return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(o) }], usage: { input_tokens: 900, output_tokens: 700 } }; } } });
+  const good = { commentary: "Seven firearms off one street is a reminder of how guns reach young people.", captions: {
+      linkedin: "Calgary Police Service officers seized seven firearms and charged one man after a search in the city's northeast. ONGIA sees the same pattern across the Prairies: guns move between homes long before they are used. https://newsroom.calgary.ca/firearms-seized #Calgary #Alberta #GunViolence #ONGIA",
+      instagram: "Calgary Police Service officers seized seven firearms and charged one man. Link in bio #Calgary #Alberta #ONGIA", x: "Calgary police seize seven firearms https://newsroom.calgary.ca/firearms-seized #ONGIA" },
+    hashtags: ["#Calgary", "#Alberta", "#ONGIA"], image: { kicker: "FIREARMS · CALGARY, AB", headline: "Calgary police seize seven firearms", line: "One man charged after a search.", figures: [{ value: "7", label: "firearms seized" }], source: "Calgary Police Service" } };
+  let r = await N.promoteToPost(brief.id, { client: reply(good) });
+  ok("a brief becomes a post with captions and an image", r.story?.kind === "post" && r.story.captions.linkedin && r.story.imageKey === brief.id, JSON.stringify(r).slice(0, 300));
+  ok("…written by Sonnet from the story's checked facts", asked.model === "claude-sonnet-5-5" && /seven firearms/.test(asked.messages[0].content));
+  ok("…and the library now lists it as a post, not sent yet", (await N.getIndex()).find((e) => e.id === brief.id)?.kind === "post" && (await N.getIndex()).find((e) => e.id === brief.id)?.posted === "none");
+  ok("asking again leaves it as it is", (await N.promoteToPost(brief.id, { client: reply(good) })).already === true);
+  const b2 = { ...brief, id: "20261224-promote02", headline: "Another Calgary seizure", source: { ...brief.source, url: "https://newsroom.calgary.ca/other" } };
+  await N.putStory(b2); await N.saveToIndex([b2]);
+  r = await N.promoteToPost(b2.id, { client: reply({ ...good, image: { ...good.image, figures: [{ value: "12", label: "firearms seized" }] } }) });
+  ok("a figure not in the checked facts is refused, and nothing is saved", Array.isArray(r.refused) && (await N.getStory(b2.id)).kind === "brief", JSON.stringify(r));
+  const thin = { ...brief, id: "20261224-promote03", source: { ...brief.source, url: "https://newsroom.calgary.ca/thin" }, facts: brief.facts.slice(0, 1) };
+  await N.putStory(thin);
+  ok("a story with one checked fact says pick another, and Claude isn't asked", /too few checked facts/.test((await N.promoteToPost(thin.id, { client: { messages: { create: async () => { throw new Error("asked"); } } } })).error ?? ""));
+  ok("a sample isn't made into a post", /sample/.test((await N.promoteToPost("nope")).error ?? "") || (await N.promoteToPost("nope")).error === "No such story.");
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
