@@ -4,7 +4,7 @@ import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
   isCommittee, isPresidentOf, peersOf, setCommittee, fullSelf, committeeReadsSelf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
-  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
+  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, reopenCycle, checkDates, selfClosed, peerQuestionsFor, presidentFor,
   makeSignInLink, useSignInLink,
 } from "./lib/review.mjs";
 import { openMail, remindOne, releaseMail, readyMail, sendSignInLink } from "./lib/reviewmail.mjs";
@@ -141,6 +141,26 @@ export default async (req) => {
     console.log(`review: cycle ${c.id} closed by ${who.email}`);
     return json({ closed: true });
   }
+  if (req.method === "POST" && q("reopen")) {
+    if (!manage) return fail("Only the president and the VP can reopen a review.", 403);
+    if (!c.rolling || phaseOf(c) !== "closed") return fail("This review isn't closed.", 409);
+    const d = checkDates(await req.json().catch(() => ({})), c);
+    if (d.error) return fail(d.error);
+    const r = await reopenCycle(c, who.email, d.dates);
+    if (r.error) return fail(r.error, 409);
+    console.log(`review: cycle ${c.id} reopened by ${who.email}`);
+    return json({ reopened: true, selfBy: r.cycle.selfBy, peerBy: r.cycle.peerBy });
+  }
+  // The two deadlines (Andrew, 24 Dec 2026): self-reviews lock after 11:59 p.m. on the first, the review closes after
+  // 11:59 p.m. on the second. Nobody is emailed.
+  if (req.method === "PUT" && q("dates")) {
+    if (!manage) return fail("Only the president and the VP can change the deadlines.", 403);
+    if (!c.rolling) return fail("This review runs on its own dates.", 409);
+    const d = checkDates(await req.json().catch(() => ({})), c);
+    if (d.error) return fail(d.error);
+    await putCycle({ ...c, ...d.dates });
+    return json(d.dates);
+  }
   if (req.method === "POST" && q("board")) { const r = await sendBoard(c, who.email, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
 
   const rk = q("report");
@@ -241,7 +261,7 @@ async function home(who, manage) {
   const tester = t.emails.map((e) => e.toLowerCase()).includes(who.email.toLowerCase());
   const cycles = (await listCycles()).filter((c) => (c.sample ? tester : manage || directorOf(c, who.email) || isCommittee(c, who.email)));
   return json({ me: { email: who.email, name: who.name, manage, tester }, open: !!t.open,
-    cycles: cycles.map((c) => ({ id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase: phaseOf(c), rolling: !!c.rolling, selfBy: c.selfBy ?? "", selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
+    cycles: cycles.map((c) => ({ id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase: phaseOf(c), rolling: !!c.rolling, selfBy: c.selfBy ?? "", peerBy: c.peerBy ?? "", selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
       directors: c.directors.length, mine: !!directorOf(c, who.email), committee: isCommittee(c, who.email) })),
     roster: manage ? ((await getRoster()) ?? []).map((m) => ({ email: m.email, name: m.name, role: m.role ?? "", review: m.review === true, firstYear: m.firstYear === true })) : undefined, testers: manage ? t : undefined, roles: manage ? await rolesOf() : undefined });
 }
@@ -249,7 +269,7 @@ async function home(who, manage) {
 /** A cycle as this person may see it. */
 async function cycleView(c, who, { me, committee, president, manage }) {
   const phase = phaseOf(c);
-  const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, rolling: !!c.rolling, selfBy: c.selfBy ?? "", closedAt: c.closedAt ?? null, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
+  const out = { id: c.id, year: c.year, test: !!c.test, sample: !!c.sample, phase, rolling: !!c.rolling, selfBy: c.selfBy ?? "", peerBy: c.peerBy ?? "", selfClosed: selfClosed(c), closedAt: c.closedAt ?? null, selfOpens: c.selfOpens, peerOpens: c.peerOpens, closes: c.closes,
     committee: c.committeeNames ?? c.directors.filter((d) => isCommittee(c, d.email)).map((d) => d.name), president: c.directors.find((d) => isPresidentOf(c, d.email))?.name ?? "",
     roles: { director: !!me, committee, president, manage }, questions: c.questions, scale: SCALE, floor: FLOOR, committeeReadsSelf: committeeReadsSelf(c),
     // For the president and the VP: who is on the committee now, and the board list to change it from.

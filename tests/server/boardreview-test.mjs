@@ -258,6 +258,38 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   ok("only the president or VP can close it", (await call(E("d3"), `?cycle=${cr.id}&close=1`, "POST")).status === 403);
   ok("the president closes it", (await call(E("pres"), `?cycle=${cr.id}&close=1`, "POST")).status === 200 && R.phaseOf(await R.getCycle(cr.id)) === "closed");
   ok("after closing, no more reviews", (await peer("d1", "d2")).status === 409);
+  // Reopening (Andrew, 24 Dec 2026: closed too soon). Every answer is kept; reviews can be sent again.
+  ok("only the president or VP can reopen it", (await call(E("d3"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 403);
+  ok("the president reopens it: open again, who and when kept", (await call(E("pres"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 200 && R.phaseOf(await R.getCycle(cr.id)) === "open" && (await R.getCycle(cr.id)).reopened?.[0]?.by === E("pres"));
+  ok("…the reviews already sent are still there", (await peer("d2", "d1")).status === 409);
+  ok("…and a colleague can be reviewed again", (await peer("d1", "d2")).status === 200);
+  ok("reopening an open review is refused", (await call(E("pres"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 409);
+}
+
+
+// Deadlines that hold (Andrew, 24 Dec 2026: "once that date hits, 11:59 p.m., after that it closes for the self-review
+// … You could still do your peer review until that deadline closes. And then when that deadline closes, it's done").
+{
+  const c0 = (await R.newCycle({ year: 2031, rolling: true, selfBy: "2031-01-10", peerBy: "2031-01-20", committee: [E("jh")] }, E("pres"), { testersOnly: true, testers: [E("pres"), E("vp"), E("jh")] })).cycle;
+  ok("a review takes a peer-review date too", c0.selfBy === "2031-01-10" && c0.peerBy === "2031-01-20");
+  ok("the peer date can't come before the self date", /on or after/.test((await R.newCycle({ year: 2031, rolling: true, selfBy: "2031-01-10", peerBy: "2031-01-05", committee: [E("jh")] }, E("pres"), { testersOnly: true, testers: [E("pres"), E("vp"), E("jh")] })).error ?? ""));
+  await R.putCycle(c0);
+  const [a, b] = c0.directors.filter((d) => !R.isPresidentOf(c0, d.email));
+  const body4 = { ...selfBody(4), exec: { ratings: { priorities: 4, informed: 4, forward: 4 } }, pres: { ratings: { meetings: 4, direction: 4, followup: 4 } } };
+  const sendSelf = (who, today) => R.saveSelf(c0, who.email, { ...body4, send: true }, today);
+  const onDay = await sendSelf(a, "2031-01-10");
+  ok("on the self-review date itself (to 11:59 p.m.), a self-review can still be sent", !onDay.error, JSON.stringify(onDay));
+  const late = await sendSelf(b, "2031-01-11");
+  ok("the day after, a self-review is refused, saying when it closed", late.status === 409 && /closed at 11:59 p\.m\./.test(late.error), JSON.stringify(late));
+  ok("…and a draft can't be saved either", (await R.saveSelf(c0, b.email, { answers: { delivered: "x" } }, "2031-01-11")).status === 409);
+  ok("…while the review is still open for peer reviews", R.phaseOf(c0, "2031-01-15") === "open" && R.selfClosed(c0, "2031-01-15"));
+  ok("on the peer-review date the review is open; the day after it is closed", R.phaseOf(c0, "2031-01-20") === "open" && R.phaseOf(c0, "2031-01-21") === "closed");
+  const peerLate = await R.sendPeer(c0, b.email, R.keyOf(a.email), { ratings: Object.fromEntries(c0.questions.director.map((q) => [q.id, 4])) }, "2031-01-21");
+  ok("after the peer date, a peer review is refused", peerLate.status === 409);
+  ok("reopening with a peer date already passed is refused", /passed/.test((await R.reopenCycle({ ...c0 }, E("pres"), { peerBy: "2031-01-20" }, "2031-01-22")).error ?? ""));
+  const re = await R.reopenCycle({ ...c0 }, E("pres"), { selfBy: "2031-01-25", peerBy: "2031-01-30" }, "2031-01-22");
+  ok("reopening with new dates opens it again, self-reviews included", R.phaseOf(re.cycle, "2031-01-22") === "open" && !R.selfClosed(re.cycle, "2031-01-22"));
+  ok("checkDates keeps a date not sent, and refuses a bad order", R.checkDates({ peerBy: "2031-02-01" }, c0).dates.selfBy === "2031-01-10" && !!R.checkDates({ selfBy: "2031-02-02", peerBy: "2031-02-01" }, c0).error);
 }
 
 // The backup sign-in by email (Andrew, 30 Nov 2026: Peglar's Microsoft sign-in said "The credential is invalid").

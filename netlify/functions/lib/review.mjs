@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { getMeta, putMeta, listMetaKeys, deleteMeta, getRoster, listEvents } from "./store.mjs";
 import { isOwner, mayCost, deskOwners, readSession } from "./auth.mjs";
 import { tokensMatch } from "./ids.mjs";
-import { todayIso } from "./deadlines.mjs";
+import { todayIso, formatDate } from "./deadlines.mjs";
 
 /**
  * The board review: an annual 360 for every director, the president included (spec: HammerHtime/general,
@@ -181,12 +181,17 @@ export async function listCycles() {
 export function phaseOf(c, today = todayIso()) {
   // Andrew, 29 Nov 2026: no dates. A review opens when he sends it and stays open until he closes it; each director's
   // colleagues can review them as soon as their self-review is in.
-  if (c.rolling) return c.closedAt ? "closed" : "open";
+  // Andrew, 24 Dec 2026: "hold people accountable to deadlines". The self-review date locks self-reviews after 11:59 p.m.
+  // Toronto that day (see selfClosed); the peer-review date closes the whole review after 11:59 p.m. that day.
+  if (c.rolling) return c.closedAt || (c.peerBy && today > c.peerBy) ? "closed" : "open";
   if (today < c.selfOpens) return "scheduled";
   if (today < c.peerOpens) return "self";
   if (today <= c.closes) return "peer";
   return "closed";
 }
+/** Self-reviews (and the parts sent with them) are locked once the self-review date has passed, Toronto time. */
+export const selfClosed = (c, today = todayIso()) => !!(c.rolling && c.selfBy && today > c.selfBy);
+const SELF_LOCKED = (c) => `Self-reviews closed at 11:59 p.m. on ${formatDate(c.selfBy)}. Yours can no longer be sent.`;
 export const directorOf = (c, email) => c.directors.find((d) => lc(d.email) === lc(email)) ?? null;
 export const isCommittee = (c, email) => (c.committee ?? []).map(lc).includes(lc(email));
 export const isPresidentOf = (c, email) => !!email && lc(c.president) === lc(email);
@@ -215,7 +220,11 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   const year = Number(body.year) || new Date().getFullYear();
   const { selfOpens, peerOpens, closes } = body;
   const rolling = body.rolling === true;
-  if (rolling) { if (body.selfBy && !DAY.test(body.selfBy)) return { error: "Pick a date for the self-reviews, or leave it empty." }; }
+  if (rolling) {
+    if (body.selfBy && !DAY.test(body.selfBy)) return { error: "Pick a date for the self-reviews, or leave it empty." };
+    if (body.peerBy && !DAY.test(body.peerBy)) return { error: "Pick a date for the peer reviews, or leave it empty." };
+    if (body.selfBy && body.peerBy && body.peerBy < body.selfBy) return { error: "The peer-review date comes on or after the self-review date." };
+  }
   else {
     if (![selfOpens, peerOpens, closes].every((d) => DAY.test(d ?? ""))) return { error: "Pick the three dates." };
     if (!(selfOpens < peerOpens && peerOpens <= closes)) return { error: "The peer round opens after the self-review week, and closes on or after it opens." };
@@ -239,7 +248,7 @@ export async function newCycle(body, by, { testersOnly, testers }) {
   // access"). Ratings and comments are still stored with no reviewer on them, so the committee can't tell who said what.
   return { cycle: {
     id: `${year}-${rand().slice(0, 6).toLowerCase()}`, year, test: testersOnly || body.test === true, createdAt: new Date().toISOString(), createdBy: by,
-    ...(rolling ? { rolling: true, selfBy: body.selfBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), committeeConfirmed: true, president: emails.includes(president) ? president : "",
+    ...(rolling ? { rolling: true, selfBy: body.selfBy || "", peerBy: body.peerBy || "", selfOpens: todayIso(), peerOpens: "", closes: "" } : { selfOpens, peerOpens, closes }), committee, committeeNames: committee.map(named), committeeConfirmed: true, president: emails.includes(president) ? president : "",
     directors: emails.map((e) => ({ email: e, name: named(e), firstYear: first.has(e) })),
     questions: JSON.parse(JSON.stringify(QUESTIONS)), facts: {}, released: {}, commitments: {}, mail: {},
   } };
@@ -276,6 +285,7 @@ export async function saveSelf(c, email, body, today = todayIso()) {
   if (phase === "scheduled" || phase === "closed") return { error: phase === "closed" ? "This review has closed." : "The self-review hasn't opened yet.", status: 409 };
   const had = await getSelf(c, email);
   if (had?.sentAt) return { error: "Your self-review is sent, so it can't be changed.", status: 409 };
+  if (selfClosed(c, today)) return { error: SELF_LOCKED(c), status: 409 };
   const answers = Object.fromEntries(c.questions.self.map((q) => [q.id, words(body.answers?.[q.id])]));
   const qs = questionsFor(c, d);
   const ratings = Object.fromEntries(qs.map((q) => [q.id, score(body.ratings?.[q.id]) ?? null]));
@@ -343,11 +353,31 @@ export async function closeCycle(c, by) {
   return next;
 }
 
+/**
+ * Reopen a closed review (Andrew, 24 Dec 2026: "I didn't realize closing it stops people from reviewing their peers").
+ * Closing only stamped it; every answer is kept, so reopening just lifts the stamp. Who reopened it, and when, is kept.
+ */
+export async function reopenCycle(c, by, dates = {}, today = todayIso()) {
+  const { closedAt, closedBy, ...rest } = c;
+  const next = { ...rest, ...dates, reopened: [...(c.reopened ?? []), { at: new Date().toISOString(), by, wasClosedAt: closedAt ?? null }] };
+  if (phaseOf(next, today) === "closed") return { error: "The peer-review date has passed. Pick a later one to reopen it." };
+  await putCycle(next);
+  return { cycle: next };
+}
+/** The president or VP changes the two dates of a review with no rounds (Andrew, 24 Dec 2026). Empty means no date. */
+export function checkDates(body, c) {
+  const pick = (k) => (k in (body ?? {}) ? String(body[k] ?? "") : c[k] ?? "");
+  const selfBy = pick("selfBy"), peerBy = pick("peerBy");
+  if ((selfBy && !DAY.test(selfBy)) || (peerBy && !DAY.test(peerBy))) return { error: "Pick real dates, or leave one empty." };
+  if (selfBy && peerBy && peerBy < selfBy) return { error: "The peer-review date comes on or after the self-review date." };
+  return { dates: { selfBy, peerBy } };
+}
+
 /** The board as a whole, once per director: stored with no name on it. */
 export async function sendBoard(c, email, body, today = todayIso()) {
   if (!directorOf(c, email)) return { error: "You aren't in this review.", status: 403 };
   if (c.rolling ? phaseOf(c, today) !== "open" : phaseOf(c, today) !== "peer") return { error: c.rolling ? "This review has closed." : "The peer round isn't open.", status: 409 };
-  if (c.rolling && !(await getSelf(c, email))?.sentAt) return { error: "Send your own self-review first; then this part opens.", status: 409 };
+  if (c.rolling && !(await getSelf(c, email))?.sentAt) return { error: selfClosed(c, today) ? SELF_LOCKED(c) : "Send your own self-review first; then this part opens.", status: 409 };
   const done = await getDone(c, email);
   if (done.board) return { error: "You've already sent this part.", status: 409 };
   const r = cleanRatings([...c.questions.board, ...(c.questions.executive ?? [])], body.ratings, body.why);

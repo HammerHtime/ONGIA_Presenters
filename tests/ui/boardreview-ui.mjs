@@ -88,7 +88,7 @@ await p.locator('[data-cm="president@ongia.ca"]').uncheck(); await p.locator('[d
 await p.locator('[data-cm="j.healy@ongia.ca"]').check();
 // The review counts days in Toronto, as the server does.
 const day = (n) => new Date(Date.now() + n * 86400e3).toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
-ok("no dates to set but an optional self-review date (Andrew, 29 Nov 2026)", await p.locator("#d2").count() === 0 && await p.locator("#d3").count() === 0 && /stays open until you close it/.test(await p.locator("main").innerText()));
+ok("two deadlines, each optional: self-reviews close, then peer reviews close (Andrew, 24 Dec 2026)", await p.locator("#d1").count() === 1 && await p.locator("#d2").count() === 1 && await p.locator("#d3").count() === 0 && /After the first date nobody can send a self-review; after the second the review closes by itself/.test(await p.locator("main").innerText()));
 await p.locator("#d1").fill(day(7));
 await p.screenshot({ path: `${D}boardreview-new-wide.png`, fullPage: true });
 await p.locator("#go").click(); await p.waitForTimeout(1500);
