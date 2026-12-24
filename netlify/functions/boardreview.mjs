@@ -4,7 +4,7 @@ import { getRoster, listEvents } from "./lib/store.mjs";
 import {
   testersOf, putTesters, mayManage, mayEnter, issueReviewSession, reviewWho, getCycle, putCycle, listCycles, phaseOf, directorOf,
   isCommittee, isPresidentOf, peersOf, setCommittee, fullSelf, committeeReadsSelf, questionsFor, newCycle, getSelf, getDone, saveSelf, sendPeer, sendBoard, factsOf, reportOf,
-  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, peerQuestionsFor, presidentFor,
+  resultsOf, progressOf, deleteCycleAll, makeSample, keyOf, FLOOR, SCALE, rolesOf, readyToReview, closeCycle, reopenCycle, peerQuestionsFor, presidentFor,
   makeSignInLink, useSignInLink,
 } from "./lib/review.mjs";
 import { openMail, remindOne, releaseMail, readyMail, sendSignInLink } from "./lib/reviewmail.mjs";
@@ -140,6 +140,13 @@ export default async (req) => {
     await closeCycle(c, who.email);
     console.log(`review: cycle ${c.id} closed by ${who.email}`);
     return json({ closed: true });
+  }
+  if (req.method === "POST" && q("reopen")) {
+    if (!manage) return fail("Only the president and the VP can reopen a review.", 403);
+    if (!c.rolling || !c.closedAt) return fail("This review isn't closed.", 409);
+    await reopenCycle(c, who.email);
+    console.log(`review: cycle ${c.id} reopened by ${who.email}`);
+    return json({ reopened: true });
   }
   if (req.method === "POST" && q("board")) { const r = await sendBoard(c, who.email, await req.json().catch(() => ({}))); return r.error ? fail(r.error, r.status) : json(r); }
 

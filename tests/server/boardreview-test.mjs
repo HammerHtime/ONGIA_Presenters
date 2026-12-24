@@ -258,6 +258,12 @@ ok("a first-year director's says they won't rate or be rated", /first year/.test
   ok("only the president or VP can close it", (await call(E("d3"), `?cycle=${cr.id}&close=1`, "POST")).status === 403);
   ok("the president closes it", (await call(E("pres"), `?cycle=${cr.id}&close=1`, "POST")).status === 200 && R.phaseOf(await R.getCycle(cr.id)) === "closed");
   ok("after closing, no more reviews", (await peer("d1", "d2")).status === 409);
+  // Reopening (Andrew, 24 Dec 2026: closed too soon). Every answer is kept; reviews can be sent again.
+  ok("only the president or VP can reopen it", (await call(E("d3"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 403);
+  ok("the president reopens it: open again, who and when kept", (await call(E("pres"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 200 && R.phaseOf(await R.getCycle(cr.id)) === "open" && (await R.getCycle(cr.id)).reopened?.[0]?.by === E("pres"));
+  ok("…the reviews already sent are still there", (await peer("d2", "d1")).status === 409);
+  ok("…and a colleague can be reviewed again", (await peer("d1", "d2")).status === 200);
+  ok("reopening an open review is refused", (await call(E("pres"), `?cycle=${cr.id}&reopen=1`, "POST")).status === 409);
 }
 
 // The backup sign-in by email (Andrew, 30 Nov 2026: Peglar's Microsoft sign-in said "The credential is invalid").

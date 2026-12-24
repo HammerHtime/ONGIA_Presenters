@@ -343,6 +343,17 @@ export async function closeCycle(c, by) {
   return next;
 }
 
+/**
+ * Reopen a closed review (Andrew, 24 Dec 2026: "I didn't realize closing it stops people from reviewing their peers").
+ * Closing only stamped it; every answer is kept, so reopening just lifts the stamp. Who reopened it, and when, is kept.
+ */
+export async function reopenCycle(c, by) {
+  const { closedAt, closedBy, ...rest } = c;
+  const next = { ...rest, reopened: [...(c.reopened ?? []), { at: new Date().toISOString(), by, wasClosedAt: closedAt }] };
+  await putCycle(next);
+  return next;
+}
+
 /** The board as a whole, once per director: stored with no name on it. */
 export async function sendBoard(c, email, body, today = todayIso()) {
   if (!directorOf(c, email)) return { error: "You aren't in this review.", status: 403 };

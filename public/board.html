@@ -94,7 +94,7 @@
 </style>
 </head>
 <body>
-<header><a href="/admin.html" id="todesk" hidden>‹ Briefing Room</a><b><span class="wide">ONGIA </span>Annual Review</b><span class="me" id="me"></span></header>
+<header><a href="/admin.html" id="todesk" hidden>‹ ONGIA HQ</a><b><span class="wide">ONGIA </span>Annual Review</b><span class="me" id="me"></span></header>
 <main id="root"><p class="mu">Loading…</p></main>
 <script>
 /*
@@ -433,6 +433,8 @@ function cycleView(C) {
       ${M.released ? `<div class="row"><span class="n"><b>Your report</b></span><span class="st ok">Released</span><a class="mini gold" href="#/c/${C.id}/report/${M.released}">Read it</a></div>` : ""}
     </div><p class="hint">${M.firstYear ? "In your first year you do the self-review and the executive questions; colleagues don't rate you yet." : `You review each colleague: ${C.questions.director.length} short questions, any you can't judge marked —. About 2 minutes each. Your ratings are stored without your name.`}</p>`;
   } else if (C.progress) html += progressHtml(C);
+  // Reopen (Andrew 24 Dec 2026): closing keeps every answer, so a review closed too soon can be opened again.
+  if (C.roles.manage && C.rolling && C.phase === "closed" && !C.sample) html += `<details class="fold" open><summary><b>Reopen the review</b> · closed ${esc(fmt(C.closedAt))}</summary><div class="in"><p class="hint" style="margin-top:0">Every answer is kept. Reopening lets directors finish their self-reviews and review their colleagues again. Nobody is emailed. Close it again when everyone has had their chance.</p><button class="mini gold" id="reopen" type="button">Reopen it</button></div></details>`;
   if (C.roles.manage && C.rolling && C.phase === "open") html += `<details class="fold"><summary><b>Close the review</b> · when everyone has had their chance</summary><div class="in"><p class="hint">Closing stops any more answers. The committee can then read each director's report and the results.</p><button class="mini gold" id="close" type="button">Close it</button></div></details>`;
   // The president or the VP changes the committee of a running review (Andrew, 15 Dec 2026). Nobody is emailed.
   if (C.roles.manage && C.committeeEmails && !C.sample) html += `<details class="fold"><summary><b>Review committee</b> · ${C.committee.length} · ${C.committeeReadsSelf ? "Change" : "Confirm"}</summary><div class="in">
@@ -450,7 +452,8 @@ function cycleView(C) {
     try { const r = await api(`?cycle=${C.id}&committee=1`, { method: "PUT", body: { committee: picked } }); HOME = null; toast(`Committee: ${r.committee.join(", ")}.`); show(); }
     catch (x) { toast(x.message, true); e.target.disabled = false; }
   });
-  $("close")?.addEventListener("click", async () => { if (!confirm("Close the review? Nobody can send any more answers, and the reports are made.")) return; try { await api(`?cycle=${C.id}&close=1`, { method: "POST" }); HOME = null; toast("Closed. The reports are ready for the committee."); show(); } catch (x) { toast(x.message, true); } });
+  $("reopen")?.addEventListener("click", async (e) => { if (!confirm("Reopen the review? Directors can send self-reviews and review colleagues again.")) return; e.target.disabled = true; try { await api(`?cycle=${C.id}&reopen=1`, { method: "POST" }); HOME = null; toast("Reopened. Directors can review again."); show(); } catch (x) { toast(x.message, true); e.target.disabled = false; } });
+  $("close")?.addEventListener("click", async () => { if (!confirm("Close the review? Nobody can send any more answers: no more self-reviews and no more reviews of colleagues. The reports are made. (You can reopen it.)")) return; try { await api(`?cycle=${C.id}&close=1`, { method: "POST" }); HOME = null; toast("Closed. The reports are ready for the committee."); show(); } catch (x) { toast(x.message, true); } });
   $("del")?.addEventListener("click", async () => { if (!confirm("Delete this review and every answer in it? This can't be undone.")) return; try { await api(`?cycle=${C.id}`, { method: "DELETE" }); HOME = null; location.hash = "#/"; toast("Deleted."); } catch (x) { toast(x.message, true); } });
 }
 // The list of reviews ready to do now; what was just sent is said at the top, and is gone from the list.
